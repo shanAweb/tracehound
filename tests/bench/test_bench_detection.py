@@ -75,13 +75,20 @@ def test_scoring_a_small_mixed_set() -> None:
 
 
 def test_summarize_counts_misses_and_kinds() -> None:
-    def outcome(kind: str, found: bool, error: float | None) -> Outcome:
-        return Outcome(1, "faulted", kind, "cart", (), found, error, 0, 0.01)
+    def outcome(kind: str, error: float | None, by: tuple[str, ...]) -> Outcome:
+        return Outcome(1, "faulted", kind, "cart", (), bool(by), error, 0, 0.01, by)
 
-    report = summarize([outcome("latency", True, 0.5), outcome("regression", False, None)])
+    report = summarize(
+        [
+            outcome("latency", 0.5, ("metrics", "traces")),
+            outcome("regression", 0.2, ("traces",)),
+            outcome("regression", None, ()),
+        ]
+    )
     faulted = report["faulted"]
     assert isinstance(faulted, dict)
-    assert faulted["by_kind"] == {"latency": "1/1", "regression": "0/1"}
+    assert faulted["by_kind"] == {"latency": "1/1", "regression": "1/2"}
+    assert faulted["found_by"] == {"metrics": 1, "traces": 2, "traces_only": 1}
     assert faulted["missed"] == {"regression cart": 1}
 
 
@@ -90,3 +97,7 @@ def test_command_line_prints_json(capsys: pytest.CaptureFixture[str]) -> None:
                  "--duration", "120"]) == 0  # fmt: skip
     report = json.loads(capsys.readouterr().out)
     assert report["split"] == "dev" and report["healthy"]["runs"] == 1
+    assert report["setup"]["config"]["trace_signals"] is True
+    main(["--split", "dev", "--healthy", "1", "--faulted", "0", "--ending", "0",
+          "--duration", "120", "--metrics-only"])  # fmt: skip
+    assert json.loads(capsys.readouterr().out)["setup"]["config"]["trace_signals"] is False

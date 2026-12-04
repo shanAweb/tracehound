@@ -11,6 +11,8 @@ detect. Run it with ``python -m tracehound.bench.detection --help``.
   for step faults (latency, error, regression) and for ramps (saturation, which builds up
   gradually).
 - **Early anomalies**: anomalies in any service with an onset before that window.
+- **Found by**: whether the cause was found in its metrics, in its self time from traces, or in
+  traces only. ``--metrics-only`` turns the trace signals off, for comparison.
 """
 
 import argparse
@@ -53,6 +55,7 @@ class Outcome:
     onset_error_s: float | None
     early: int
     detect_s: float
+    found_by: tuple[str, ...] = ()  # sources ("metrics", "traces") that found the cause
 
 
 def run_scenario(scenario: Scenario, setup: Setup) -> Outcome:
@@ -73,15 +76,16 @@ def run_scenario(scenario: Scenario, setup: Setup) -> Outcome:
     (planted,) = incident.ground_truth.faults
     earliest_ok = planted.start_ns - round((setup.metric_interval_s + EARLY_SLACK_S) * NS_PER_S)
     hits = [
-        a.onset_ns
+        a
         for a in anomalies
         if a.service == planted.service and earliest_ok <= a.onset_ns <= planted.end_ns
     ]
-    error_s = (min(hits) - planted.start_ns) / NS_PER_S if hits else None
+    error_s = (min(a.onset_ns for a in hits) - planted.start_ns) / NS_PER_S if hits else None
     early = sum(a.onset_ns < earliest_ok for a in anomalies)
+    found_by = tuple(sorted({a.source for a in hits}))
     return Outcome(
         scenario.seed, scenario.group, fault.kind, fault.service, (), bool(hits), error_s, early,
-        detect_s,
+        detect_s, found_by,
     )  # fmt: skip
 
 
@@ -132,6 +136,11 @@ def _summarize_faulted(rows: Sequence[Outcome]) -> dict[str, object]:
         "incidents": len(rows),
         "cause_found": found,
         "cause_found_ci95": [round(v, 3) for v in wilson(found, len(rows))],
+        "found_by": {
+            "metrics": sum("metrics" in o.found_by for o in rows),
+            "traces": sum("traces" in o.found_by for o in rows),
+            "traces_only": sum(o.found_by == ("traces",) for o in rows),
+        },
         "by_kind": by_kind,
         "missed": dict(sorted(missed.items())),
         "onset_error_s": {"step": summary(step), "ramp": summary(ramp)},
@@ -148,6 +157,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--duration", type=float, default=600.0, help="seconds per run")
     parser.add_argument("--interval", type=float, default=1.0, help="metric interval, seconds")
     parser.add_argument("--workers", type=int, default=1)
+    parser.add_argument("--metrics-only", action="store_true", help="no signals from traces")
     args = parser.parse_args(argv)
     split: Split = args.split
     counts: dict[Group, int] = {
@@ -158,7 +168,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     scenarios: list[Scenario] = []
     for group, count in counts.items():
         scenarios += make_scenarios(split, group, count, duration_s=args.duration)
-    setup = Setup(metric_interval_s=args.interval)
+    config = DetectConfig(trace_signals=not args.metrics_only)
+    setup = Setup(metric_interval_s=args.interval, config=config)
     outcomes = run_all(scenarios, setup, args.workers)
     report = {"split": split, "setup": asdict(setup), **summarize(outcomes)}
     print(json.dumps(report, indent=2, sort_keys=True))

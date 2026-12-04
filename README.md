@@ -9,9 +9,11 @@ no API key, benchmarked on a built-in fault simulator.
 ![Python](https://img.shields.io/badge/python-3.12%2B-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
-> **Status: pre-alpha. Steps 1-3 of the roadmap are done: project skeleton, CI, a fault-injection
-> simulator that produces labelled incidents, `tracehound.load()`, which reads and validates an
-> incident folder, and anomaly detection with onset times, measured on held-out incidents.**
+> **Status: pre-alpha. Steps 1-3 and 4a of the roadmap are done: project skeleton, CI, a
+> fault-injection simulator that produces labelled incidents, `tracehound.load()`, which reads and
+> validates an incident folder, anomaly detection with onset times (in metrics, and in each
+> service's self time from traces), measured on held-out incidents, and the service call graph
+> with where each failure began.**
 > Tracehound is being built in small, tested, separately-committed steps. Anything marked
 > *planned* below does not work yet. The [Roadmap](#roadmap) shows exactly what exists today.
 
@@ -89,9 +91,9 @@ incident folder --> 1 Ingest --> 2 Detect --> 3 Correlate --> 4 Localize --> 5 R
 | Stage | Does | Technique (no model, no key) |
 |---|---|---|
 | 1 Ingest | Reads and validates metrics and trace spans into typed, columnar data | stdlib `csv`/`json` + numpy |
-| 2 Detect | Compares each signal with its own baseline and finds the stretch of time in which it moved away from normal: **when** it began, when it ended, how far it moved | robust baseline (median/MAD) + scan statistic + minimum effect size ([details](#how-detect-finds-an-anomaly-and-its-onset)) |
+| 2 Detect | Compares each signal with its own baseline and finds the stretch of time in which it moved away from normal: **when** it began, when it ended, how far it moved. Signals are the metrics plus each service's self time from traces | robust baseline (median/MAD) or rank-based normal scores + scan statistic + minimum effect size ([details](#how-detect-finds-an-anomaly-and-its-onset)) |
 | 3 Correlate | Groups anomalies that begin close together into one incident | 1-D gap clustering on onset times |
-| 4 Localize | Builds the service graph from traces and ranks the most likely cause | networkx + personalized PageRank + timing |
+| 4 Localize | Builds the service graph from traces (done), works out where each failure began (done) and ranks the most likely cause (Step 4b) | span tree + networkx + personalized PageRank + timing ([details](#signals-from-traces-self-time-and-where-failures-begin)) |
 | 5 Report | Emits ranked hypotheses with evidence | deterministic JSON + text renderer |
 
 ### How a root cause is ranked
@@ -112,8 +114,9 @@ incident folder --> 1 Ingest --> 2 Detect --> 3 Correlate --> 4 Localize --> 5 R
 
 ### How Detect finds an anomaly and its onset
 
-Detect runs on every metric series of every service. It looks for *one stretch of time* in
-which the signal moved away from normal in its bad direction. Latency, error rate and utilization
+Detect runs on every metric series of every service, and on each service's self time from
+traces ([below](#signals-from-traces-self-time-and-where-failures-begin)). It looks for *one
+stretch of time* in which the signal moved away from normal in its bad direction. Latency, error rate and utilization
 are bad when they rise; throughput is bad when it falls; any other metric is checked both ways.
 
 1. **Learn normal.** The first third of the recording is the baseline. Normal level = median;
@@ -140,6 +143,7 @@ are bad when they rise; throughput is bad when it falls; any other metric is che
    | error rate | +0.01 |
    | throughput | -20% |
    | utilization | +0.05 of capacity |
+   | self time (from traces) | +10% |
    | other metrics | 10% either way |
 
    On pure Gaussian noise, 7 keeps the chance of a false alarm below 0.1% per signal, for any
@@ -150,7 +154,8 @@ Each `Anomaly` reports:
 - `onset_ns`, `end_ns` and `resolution_ns`: the change began in `[onset_ns, onset_ns + resolution_ns)`;
 - `baseline` and `observed`: the normal level and the median during the stretch;
 - `shift`: in sigma;
-- `evidence`.
+- `evidence`;
+- `source`: `"metrics"` or `"traces"`.
 
 This design was chosen by measurement over CUSUM and over a single change-point test. CUSUM
 dated large faults far too early. A single change-point test assumes one change, so it misses
@@ -164,27 +169,71 @@ random service, starting at a random time. Every number comes from
 
 | | 1 s metrics | 15 s metrics |
 |---|---|---|
-| Healthy runs with any anomaly (48 signals each) | 2 / 100 [0.6%, 7.0%] | 0 / 100 [0%, 3.7%] |
-| Planted cause flagged, fault lasts to the end | 88 / 100 [0.80, 0.93] | 88 / 100 [0.80, 0.93] |
-| Planted cause flagged, fault ends | 51 / 60 [0.74, 0.92] | 50 / 60 [0.72, 0.91] |
+| Healthy runs with any anomaly (48 metric + 8 trace signals each) | 2 / 100 [0.6%, 7.0%] | 0 / 100 [0%, 3.7%] |
+| Planted cause flagged, fault lasts to the end | 99 / 100 [0.95, 1.00] | 99 / 100 [0.95, 1.00] |
+| ... with metrics only (`--metrics-only`) | 88 / 100 [0.80, 0.93] | 88 / 100 [0.80, 0.93] |
+| Planted cause flagged, fault ends | 59 / 60 [0.91, 1.00] | 60 / 60 [0.94, 1.00] |
+| ... with metrics only | 51 / 60 [0.74, 0.92] | 50 / 60 [0.72, 0.91] |
+| ... flagged only through traces (lasting + ending) | 11 + 8 | 11 + 10 |
 | ... latency / error / saturation faults | 34/34 · 37/37 · 43/43 | 34/34 · 36/37 · 43/43 |
-| ... regression faults (x1.3) | 25 / 46 | 25 / 46 |
-| Onset error, step faults (median, 90th pct of abs) | -0.3 s, 0.9 s | -7.3 s, 12.8 s |
+| ... regression faults (x1.3) | 44 / 46 (metrics only: 25 / 46) | 46 / 46 (metrics only: 25 / 46) |
+| Onset error, step faults (median, 90th pct of abs) | -0.4 s, 1.2 s | -5.4 s, 12.7 s |
 | Onset lag, saturation ramps (median) | +34 s | +9 s |
-| Time to check one incident (48 signals) | 24 ms | 19 ms |
 
 What these numbers say, and their limits:
-- **Every miss at 1 s is a regression in a service that calls others** (cart, checkout,
-  frontend, payments). For these, +30% of the service's *own* time is only +4% to +10% of its
-  total latency, below the 10% minimum. Seeing them needs self time from traces (Step 4).
-- **The 2 false alarms** were short error-rate bursts (4 s and 8 s), just above the threshold
-  (evidence 7.9).
-- **Onset precision is the metric interval.** It is 1 s with 1 s metrics and up to one interval
-  early with 15 s metrics, where one error fault was flagged a single interval too early and so
-  counts as a miss. Real exports often use 15-60 s, which is why trace timing is planned for
-  Step 4.
+- **Self time finds the regressions that metrics cannot.** For a service that calls others
+  (cart, checkout, frontend, payments), +30% of its *own* time is only +4% to +10% of its total
+  latency, below the 10% minimum, so metrics missed 21 of 46. Self time does not include the
+  callees, so it sees the full +30%.
+- **The 2 misses at 1 s were found, but dated too early.** Both are regressions whose self-time
+  episode was dated 7.0 s and 7.3 s before the fault, just outside the 6 s allowed at 1 s. A
+  ~1 sigma shift per span leaves the exact start uncertain by a few spans.
+- **The 2 false alarms** were short error-rate bursts in metrics (4 s and 8 s), just above the
+  threshold (evidence 7.9). Trace signals added none, in 100 healthy test runs and 100 dev runs.
+- **Onset precision is the metric interval for metrics**: 1 s with 1 s metrics, and up to one
+  interval early with 15 s metrics, where one error fault was flagged a single interval too early
+  and so counts as a miss. A trace signal's onset is the gap between two spans of the service
+  (0.2 s to 0.7 s on average here, at 10% trace sampling).
 - **Saturation shows up only once the leak stands out from noise,** so its onset lags. The
   service's callers show it later still, so the order of events is preserved.
+- **Time:** checking one incident (56 signals, about 16,000 spans, 1 s metrics) takes 63 ms in
+  one process (median of 30 dev incidents; 23 ms with metrics only). Building the span tree takes
+  29 ms of that. The benchmark's own `detect_ms_median` runs 14 incidents in parallel, so it
+  depends on machine load: 124 ms and 314 ms in two otherwise identical runs.
+- The metric numbers are unchanged from the metrics-only detector; only trace signals were added.
+
+### Signals from traces: self time and where failures begin
+
+Spans are linked to their parents (same trace, matching span ID), which gives three facts per
+span, in `tracehound.graph`:
+
+| Fact | Definition | Why it matters |
+|---|---|---|
+| **Self time** | the span's duration minus the time covered by its child spans (clipped to the span; parallel children counted once) | it rises only in the service that got slower, never in its callers |
+| **Why it failed** | `CALLEE_ERROR` if a child span failed; else `CALLEE_TIMEOUT` if a child was still running when it ended (it gave up waiting); else `OWN` | a failure that began here vs. one passed up from a callee |
+| **Culprit** | for the first two, the child span responsible | which callee to follow |
+
+**Self time is a detected signal.** Each service's spans form one series, one point per span.
+A span is one request, so its noise follows the shape of the latency distribution, which is
+often skewed or bimodal (cache hits and misses). Median/MAD z-scores of such data do not average
+to zero, and on simulated noise they raised false alarms in up to 24% of bimodal series. So each
+span's self time becomes a **normal score**: its rank among the baseline spans, mapped to a
+normal quantile. Under no change these scores are standard normal *whatever the shape*. In
+4,000 noise series each of Gaussian, heavy-tailed (Student t, 3 degrees of freedom), bimodal and
+discrete data, at 150 to 10,000 points, none raised an alarm. The scan and the threshold of 7
+then apply unchanged. Once a shift passes, its start and end are re-estimated by maximum
+likelihood (the stretch with the largest `sum(z) / sqrt(L)`), because the threshold's baseline
+term makes a very long shift look densest in its middle. On dev seeds this moved the median
+saturation onset from +118 s to +79 s and the 90th percentile of the regression onset error from
+7.8 s to 3.7 s, with the same detections. Because the scores are ranks, a trace anomaly's `shift`
+tops out near 3 sigma; compare `observed` with `baseline` instead.
+
+**Failures are attributed, not detected.** Error rates are already detected in metrics, which
+count every request. Scanning per-span errors was tried and rejected. Errors are 0/1 events, and
+a chance cluster of four errors among five spans passed the threshold in 1.1% of noise series at
+a 3% background error rate. Grouping errors 10 spans at a time still gave 0.5%. Traces instead say
+*where* errors began, which Localize uses (Step 4b). For example, in the latency fault below,
+475 of cart's 478 failures were `CALLEE_TIMEOUT` with payments-db as the culprit.
 
 
 > **Vocabulary.** Tracehound uses *caller*, *callee*, *victim* and *root cause*. It avoids
@@ -338,25 +387,52 @@ from tracehound.detect import detect
 
 detection = detect(incident)  # the incident loaded above
 print(len(detection.anomalies), detection.services)
-# 24 ('cart', 'checkout', 'frontend', 'payments', 'payments-db')
+# 25 ('cart', 'checkout', 'frontend', 'payments', 'payments-db')
 
 for a in detection.of_service("payments-db"):
     onset_s = (a.onset_ns - incident.meta.start_ns) / 1e9
     print(
         f"{a.signal:15s} {a.direction:4s} +{onset_s:.0f}s  "
-        f"{a.baseline:.1f} -> {a.observed:.1f}  shift {a.shift:.0f} sigma"
+        f"{a.baseline:.1f} -> {a.observed:.1f}  shift {a.shift:.0f} sigma  [{a.source}]"
     )
-# latency_p50_ms  up   +240s  40.4 -> 895.0  shift 365 sigma
-# latency_p95_ms  up   +240s  57.5 -> 1250.0  shift 256 sigma
-# latency_p99_ms  up   +240s  63.9 -> 1322.1  shift 181 sigma
-# throughput_rps  down +240s  29.0 -> 15.0  shift 2 sigma
-# utilization     up   +240s  0.3 -> 1.0  shift 8 sigma
+# self_time_ms    up   +239s  39.8 -> 881.3  shift 3 sigma  [traces]
+# latency_p50_ms  up   +240s  40.4 -> 895.0  shift 365 sigma  [metrics]
+# latency_p95_ms  up   +240s  57.5 -> 1250.0  shift 256 sigma  [metrics]
+# latency_p99_ms  up   +240s  63.9 -> 1322.1  shift 181 sigma  [metrics]
+# throughput_rps  down +240s  29.0 -> 15.0  shift 2 sigma  [metrics]
+# utilization     up   +240s  0.3 -> 1.0  shift 8 sigma  [metrics]
 ```
 
-The fault was planted at +240 s. The cause shows by far the largest shift: 365 sigma against 26
-to 146 for its victims. Five services are flagged, and the three not on the failing path (auth,
-catalog, catalog-db) are not. Telling the cause from its victims is Localize's job (Step 4).
-`detect(incident, DetectConfig(...))` changes the baseline fraction, threshold or 4-sigma cap.
+The fault was planted at +240 s. The self-time anomaly began between two spans at +239.2 s and
++241.2 s (`resolution_ns` holds the gap). Only payments-db's self time moved: its callers got
+slower and failed, but not in their own work. In metrics, the cause shows by far the largest
+shift: 365 sigma against 51 to 146 for its victims. Five services are flagged, and the three not
+on the failing path (auth, catalog, catalog-db) are not. Telling the cause from its victims is
+Localize's job (Step 4b). `detect(incident, DetectConfig(...))` changes the baseline fraction,
+threshold or 4-sigma cap; `DetectConfig(trace_signals=False)` checks metrics only.
+
+### Works today: the call graph, and where each failure began
+
+```python
+from collections import Counter
+
+from tracehound.graph import Failure, call_graph, span_tree
+
+tree = span_tree(incident.spans)  # parent links, self time, why each span failed
+graph = call_graph(incident.spans, tree)
+print(graph.edges[:2], graph.callers("payments-db"))
+# (('cart', 'payments-db', 804), ('catalog', 'catalog-db', 2923)) ('cart', 'payments')
+
+spans = incident.spans
+cart_failed = (spans.service == "cart") & spans.error
+print(Counter(Failure(f).name for f in tree.failure[cart_failed]))
+# Counter({'CALLEE_TIMEOUT': 475, 'CALLEE_ERROR': 2, 'OWN': 1})
+print(set(spans.service[tree.culprit[cart_failed & (tree.failure == Failure.CALLEE_TIMEOUT)]]))
+# {np.str_('payments-db')}
+```
+
+Every edge carries the number of recorded calls. `tree.culprit` holds the row of the child span
+responsible for a failure, or `NO_SPAN` (-1) when the failure began in the span itself.
 
 ### Planned API
 
@@ -507,8 +583,11 @@ The protocol keeps these numbers honest:
   interval supports it.
 - **Enough samples.** About 300 incidents and at least 100 clean runs. Showing a false-positive
   rate <= 0.05 at 95% confidence needs at least 59 clean runs with zero false alarms.
-- **Hard cases on purpose.** The simulator can add retries, hidden shared dependencies, unrelated
-  anomalies, trace sampling and clock skew, and accuracy is reported for each of these.
+- **Hard cases on purpose** (*planned*, Step 4c). Today the simulator has trace sampling only. Its
+  calls are sequential, clocks agree, every service is traced, and a slow callee never slows its
+  caller's own work. That makes trace signals look cleaner than in real systems. Clock skew,
+  parallel calls, untraced services, queueing in callers and unrelated anomalies are planned, and
+  accuracy will be reported for each.
 
 ## Installation
 
@@ -531,7 +610,7 @@ Optional extras: `pip install -e ".[ml]"` (scikit-learn detectors) and `pip inst
 ```bash
 python3.12 -m venv .venv && source .venv/bin/activate
 pip install --upgrade pip               # dependency groups need pip >= 25.1
-pip install -e . --group dev            # pytest, ruff, mypy
+pip install -e . --group dev            # pytest, ruff, mypy, type stubs for scipy and networkx
 
 ruff check .            # lint
 ruff format --check .   # formatting
@@ -541,6 +620,7 @@ pytest                  # tests, docstring examples (doctests) and the repositor
 # Reproduce the Detect numbers in this README (held-out seeds, about 5 min on 4 cores)
 python -m tracehound.bench.detection --split test --workers 4
 python -m tracehound.bench.detection --split test --interval 15 --workers 4
+python -m tracehound.bench.detection --split test --workers 4 --metrics-only  # no trace signals
 ```
 
 CI runs the same four checks on Python 3.12, 3.13 and 3.14, on Linux and macOS.
@@ -569,12 +649,16 @@ tracehound/
 │   │   └── _checks.py     IncidentFormatError and typed field checks
 │   ├── detect/          stage 2: anomaly + onset detection
 │   │   ├── detector.py    detect(incident) and detect_series(...)
-│   │   ├── scan.py        the strongest shifted stretch (scan statistic)
-│   │   ├── baseline.py    normal level and noise (median/MAD, or mean/std for mostly-zero data)
-│   │   ├── signals.py     bad direction and minimum effect per metric
+│   │   ├── traces.py      self time per span: detect_events(...) on normal scores
+│   │   ├── scan.py        the strongest shifted stretch (scan statistic) and its likeliest edges
+│   │   ├── baseline.py    normal level and noise (median/MAD, or mean/std); normal scores
+│   │   ├── signals.py     bad direction and minimum effect per signal
 │   │   └── anomaly.py     Anomaly, Detection, DetectConfig
 │   ├── correlate/       stage 3: group anomalies into one incident
-│   ├── graph/           stage 4: build call graph, rank root causes
+│   ├── graph/           how requests flowed (used by Detect and Localize)
+│   │   ├── tree.py        span_tree(): parents, self time, why each span failed, culprit
+│   │   └── calls.py       call_graph(): caller -> callee edges with call counts
+│   ├── localize/        stage 4: rank root causes (planned, Step 4b)
 │   ├── report/          stage 5: JSON + text renderers
 │   ├── sim/             fault-injection simulator (ground-truth incidents)
 │   │   ├── topology.py    Service, Call, Topology (validated: acyclic, all reachable)
@@ -589,7 +673,7 @@ tracehound/
 │       ├── scenarios.py   deterministic dev/test scenarios with one random planted fault
 │       ├── detection.py   scores Detect: false alarms, cause found, onset error
 │       └── stats.py       Wilson intervals and summaries
-├── tests/               unit tests per stage + end-to-end scenarios (sim/, ingest/, detect/, bench/)
+├── tests/               unit tests per stage + end-to-end scenarios (sim/, ingest/, detect/, graph/, bench/)
 └── pyproject.toml       packaging + tool configuration
 ```
 
@@ -604,7 +688,9 @@ Each step is built, tested and pushed on its own.
 | 2b | Simulator: fault injection | 4 fault types; faults spread to callers; ground truth written | ✅ done |
 | 3a | Ingest | Simulator output round-trips exactly; every format rule rejects bad input with file and line | ✅ done |
 | 3b | Detect | Detector recall, false-alarm rate and onset error measured against ground truth | ✅ done |
-| 4 | Graph + Localize | Top-1/Top-3/MRR with intervals on dev seeds; ablation table | ⏳ next |
+| 4a | Graph + trace signals | Call graph recovered exactly; self time detected with no extra false alarms; failure origin traced | ✅ done |
+| 4b | Correlate + Localize | Top-1/Top-3/MRR with intervals on dev seeds; ablation table | ⏳ next |
+| 4c | Simulator realism | Clock skew, parallel calls, untraced services, caller queueing, unrelated anomalies; accuracy per knob | planned |
 | 5 | Explain report | Golden-file tests; identical bytes across processes | planned |
 | 6 | Guard | Recall >= 0.90 and FPR <= 0.05 on held-out seeds | planned |
 | 7 | Benchmark + scoreboard | `results.json` generates this README's numbers | planned |

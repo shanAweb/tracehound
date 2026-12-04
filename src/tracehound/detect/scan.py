@@ -30,8 +30,12 @@ class Segment(NamedTuple):
     end: int  # one past the last index
 
 
-def evidence(z_sum: float, length: int, n_base: int) -> float:
-    """Evidence that a segment of ``length`` points summing to ``z_sum`` is shifted."""
+def evidence(z_sum: float, length: int, n_base: float) -> float:
+    """Evidence that a segment of ``length`` points summing to ``z_sum`` is shifted.
+
+    With ``n_base = math.inf`` (a perfectly known baseline) this is the plain scan statistic
+    ``z_sum / sqrt(length)``.
+    """
     return z_sum / math.sqrt(length + length * length * math.pi / (2 * n_base))
 
 
@@ -47,7 +51,7 @@ def max_sum_segment(x: npt.NDArray[np.float64]) -> tuple[int, int]:
     return int(np.argmin(cumulative[:end])), end
 
 
-def strongest_segment(z: npt.NDArray[np.float64], n_base: int) -> Segment:
+def strongest_segment(z: npt.NDArray[np.float64], n_base: float) -> Segment:
     """The segment of ``z`` with the highest evidence of an upward shift.
 
     >>> z = np.array([0.0, 0.0, 0.0, 5.0, 5.0, 5.0, 0.0, 0.0])
@@ -63,3 +67,20 @@ def strongest_segment(z: npt.NDArray[np.float64], n_base: int) -> Segment:
         if candidate > best.evidence:
             best = Segment(candidate, start, end)
     return best
+
+
+def likeliest_segment(z: npt.NDArray[np.float64]) -> Segment:
+    """Maximum-likelihood edges of a shift: the segment maximizing ``sum(z) / sqrt(L)``.
+
+    ``strongest_segment`` answers *is there a shift?* Its baseline term rightly makes a long
+    segment harder to accept, but when a shift lasts much longer than the baseline, that
+    term makes it prefer the densest part of the shift over the whole of it. Once a shift is
+    accepted, this function answers *where does it begin and end?* For a shift of size
+    ``mu`` in unit noise, the log-likelihood of a segment is ``mu * sum(z) - L * mu**2 / 2``;
+    maximized over ``mu``, that is ``sum(z)**2 / (2 * L)``.
+
+    >>> z = np.array([0, 0, 1.2, 1.2, 1.2, 1.2, 1.2, 1.2, 3, 3, 0, 0])
+    >>> strongest_segment(z, n_base=4)[1:], likeliest_segment(z)[1:]
+    ((8, 10), (2, 10))
+    """
+    return strongest_segment(z, n_base=math.inf)

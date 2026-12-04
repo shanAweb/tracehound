@@ -36,7 +36,9 @@ def healthy(tmp_path_factory: pytest.TempPathFactory) -> Incident:
 def test_a_healthy_run_has_no_anomalies(healthy: Incident) -> None:
     detection = detect(healthy)
     assert detection.anomalies == ()
-    assert detection.signals_checked == 48 and detection.skipped == ()
+    # 8 services x 6 metrics, plus each service's self time from traces
+    assert detection.signals_checked == 48 + 8 and detection.skipped == ()
+    assert detect(healthy, DetectConfig(trace_signals=False)).signals_checked == 48
 
 
 def test_the_cause_and_its_victims_are_flagged_but_not_bystanders(latency: Detection) -> None:
@@ -81,5 +83,11 @@ def test_coarse_metrics_give_coarse_onsets(tmp_path: Path) -> None:
 
 
 def test_a_short_baseline_is_reported_as_skipped(healthy: Incident) -> None:
-    detection = detect(healthy, DetectConfig(min_baseline_points=200))
-    assert detection.signals_checked == 0 and len(detection.skipped) == 48
+    # The 80 s baseline holds 80 metric points and at most about 400 spans per service.
+    detection = detect(healthy, DetectConfig(min_baseline_points=1000))
+    assert detection.signals_checked == 0 and len(detection.skipped) == 48 + 8
+
+
+def test_self_time_from_traces_points_at_the_slow_service_only(latency: Detection) -> None:
+    from_traces = [(a.service, a.signal) for a in latency.anomalies if a.source == "traces"]
+    assert from_traces == [("payments-db", "self_time_ms")]

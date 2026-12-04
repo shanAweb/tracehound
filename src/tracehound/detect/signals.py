@@ -7,6 +7,8 @@ from tracehound import _format as fmt
 
 Direction = Literal["up", "down"]
 
+SELF_TIME = "self_time_ms"  # derived from traces: span duration minus time in child spans
+
 # The direction in which each standard metric gets worse. Any other metric is checked both ways.
 BAD_DIRECTION: dict[str, Direction] = {
     fmt.ERROR_RATE: "up",
@@ -15,6 +17,7 @@ BAD_DIRECTION: dict[str, Direction] = {
     fmt.LATENCY_P99: "up",
     fmt.THROUGHPUT: "down",
     fmt.UTILIZATION: "up",
+    SELF_TIME: "up",
 }
 
 
@@ -37,6 +40,7 @@ MIN_EFFECT: dict[str, MinEffect] = {
     fmt.LATENCY_P99: MinEffect(relative=0.10),
     fmt.THROUGHPUT: MinEffect(relative=0.20),  # -20%
     fmt.UTILIZATION: MinEffect(absolute=0.05),  # +5 percentage points of capacity
+    SELF_TIME: MinEffect(relative=0.10),  # +10%, like latency
 }
 DEFAULT_MIN_EFFECT = MinEffect(relative=0.10)
 

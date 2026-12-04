@@ -8,6 +8,8 @@ from tracehound.detect import baseline
 from tracehound.detect.anomaly import Anomaly, DetectConfig, Detection
 from tracehound.detect.scan import strongest_segment
 from tracehound.detect.signals import bad_directions, is_material
+from tracehound.detect.traces import detect_events, trace_series
+from tracehound.graph import span_tree
 from tracehound.ingest import Incident
 
 DEFAULT_CONFIG = DetectConfig()
@@ -64,13 +66,13 @@ def detect_series(
 
 
 def detect(incident: Incident, config: DetectConfig = DEFAULT_CONFIG) -> Detection:
-    """Check every metric series of ``incident`` against its own baseline window."""
+    """Check every metric series, and every service's self time from traces, against its own
+    baseline window (by default the first third of the recording)."""
     meta = incident.meta
     window_ns = meta.end_ns - meta.start_ns
     baseline_end_ns = meta.start_ns + round(config.baseline_fraction * window_ns)
     resolution_ns = round(meta.metric_interval_s * NS_PER_S)
-    anomalies: list[Anomaly] = []
-    skipped: list[tuple[str, str]] = []
+    results: list[tuple[str, str, list[Anomaly] | None]] = []
     for (service, signal), series in incident.metrics.items():
         found = detect_series(
             service,
@@ -81,15 +83,29 @@ def detect(incident: Incident, config: DetectConfig = DEFAULT_CONFIG) -> Detecti
             resolution_ns=resolution_ns,
             config=config,
         )
-        if found is None:
-            skipped.append((service, signal))
-        else:
-            anomalies.extend(found)
-    anomalies.sort(key=lambda a: (a.onset_ns, a.service, a.signal, a.direction))
+        results.append((service, signal, found))
+    if config.trace_signals and len(incident.spans):
+        tree = span_tree(incident.spans)
+        for service, signal, timestamps_ns, values in trace_series(incident.spans, tree):
+            found = detect_events(
+                service,
+                signal,
+                timestamps_ns,
+                values,
+                baseline_end_ns=baseline_end_ns,
+                window_ns=(meta.start_ns, meta.end_ns),
+                config=config,
+            )
+            results.append((service, signal, found))
+    anomalies = sorted(
+        (a for _, _, found in results for a in found or []),
+        key=lambda a: (a.onset_ns, a.service, a.signal, a.direction, a.source),
+    )
+    skipped = tuple((service, signal) for service, signal, found in results if found is None)
     return Detection(
         anomalies=tuple(anomalies),
         baseline_end_ns=baseline_end_ns,
-        signals_checked=len(incident.metrics) - len(skipped),
-        skipped=tuple(skipped),
+        signals_checked=len(results) - len(skipped),
+        skipped=skipped,
         config=config,
     )

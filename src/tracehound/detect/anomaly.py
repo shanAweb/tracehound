@@ -1,8 +1,11 @@
 """Detection results: ``Anomaly``, ``Detection`` and the ``DetectConfig`` that produced them."""
 
 from dataclasses import dataclass
+from typing import Literal
 
 from tracehound.detect.signals import Direction
+
+Source = Literal["metrics", "traces"]
 
 
 @dataclass(frozen=True)
@@ -15,12 +18,14 @@ class DetectConfig:
     - ``clip``: each point counts for at most this many noise units, so a single wild sample
       cannot create an anomaly on its own.
     - ``min_baseline_points``: fewer than this and the signal is skipped, not guessed at.
+    - ``trace_signals``: also check signals derived from traces (each service's self time).
     """
 
     baseline_fraction: float = 1 / 3
     threshold: float = 7.0
     clip: float = 4.0
     min_baseline_points: int = 10
+    trace_signals: bool = True
 
     def __post_init__(self) -> None:
         if not 0 < self.baseline_fraction < 1:
@@ -33,10 +38,11 @@ class DetectConfig:
 class Anomaly:
     """A signal of one service that moved in its bad direction for a stretch of time.
 
-    The change began somewhere in ``[onset_ns, onset_ns + resolution_ns)``, where
-    ``resolution_ns`` is the signal's sampling interval. ``shift`` is the median distance from
+    The change began somewhere in ``[onset_ns, onset_ns + resolution_ns)``. For a metric,
+    ``resolution_ns`` is its sampling interval; for a signal from traces, it is the gap between
+    the last normal span and the first changed one. ``shift`` is the median distance from
     normal during the anomaly, in noise units (sigma). ``evidence`` is the scan statistic that
-    passed the threshold.
+    passed the threshold. ``source`` says whether the signal came from metrics or traces.
     """
 
     service: str
@@ -49,6 +55,7 @@ class Anomaly:
     observed: float
     shift: float
     evidence: float
+    source: Source = "metrics"
 
     @property
     def duration_s(self) -> float:
