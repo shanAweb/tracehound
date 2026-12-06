@@ -55,7 +55,19 @@ def test_summarize_lists_misses_by_group_and_kind() -> None:
 
 def test_command_line_prints_json(capsys: pytest.CaptureFixture[str]) -> None:
     args = ["--split", "dev", "--healthy", "1", "--faulted", "0", "--ending", "0"]
-    assert main([*args, "--duration", "120", "--metrics-only"]) == 0
+    assert main([*args, "--duration", "120", "--metrics-only", "--realism", "skew"]) == 0
     report = json.loads(capsys.readouterr().out)
     assert report["split"] == "dev" and report["healthy"]["runs"] == 1
     assert report["setup"]["config"]["trace_signals"] is False and "rankers" not in report
+    assert report["realism"] == "skew"
+
+
+def test_summarize_splits_by_whether_the_cause_was_traced() -> None:
+    def outcome(rank: int | None, traced: bool) -> Outcome:
+        ranks = {"walk": rank, "onset": rank, "reversed": rank}
+        return Outcome(1, "faulted", "error", "cart", ranks, "cart", 0.05, 9, traced)  # type: ignore[arg-type]
+
+    by = summarize([outcome(1, True), outcome(2, False), outcome(1, False)])["walk_top1_by"]
+    assert isinstance(by, dict)
+    assert (by["cause traced"], by["cause untraced"]) == ("1/1", "1/2")
+    assert "cause untraced" not in summarize([outcome(1, True)])["walk_top1_by"]  # type: ignore[operator]

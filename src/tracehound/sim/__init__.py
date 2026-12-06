@@ -8,7 +8,18 @@ True
 
 from tracehound.sim.examples import EXAMPLES, example
 from tracehound.sim.faults import Fault
+from tracehound.sim.realism import Realism
 from tracehound.sim.system import SimRun, System
 from tracehound.sim.topology import Call, Service, Topology
 
-__all__ = ["EXAMPLES", "Call", "Fault", "Service", "SimRun", "System", "Topology", "example"]
+__all__ = [
+    "EXAMPLES",
+    "Call",
+    "Fault",
+    "Realism",
+    "Service",
+    "SimRun",
+    "System",
+    "Topology",
+    "example",
+]

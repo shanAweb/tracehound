@@ -9,6 +9,9 @@ seeds, which are never used for tuning. Each group has its own seed range:
 
 A fault's kind and service are uniform at random. It starts between 40% and 70% of the way
 into the run, at a millisecond offset, so it rarely lines up with a metric interval.
+
+A ``realism`` setting (``tracehound.bench.realism``) adds effects of real systems: clock skew,
+parallel calls, an untraced service, queueing, or an unrelated fault elsewhere.
 """
 
 import random
@@ -16,8 +19,10 @@ import tempfile
 from dataclasses import dataclass
 from typing import Literal, get_args
 
-from tracehound.ingest import Incident, load
-from tracehound.sim import Fault, System
+from tracehound.bench.realism import Setting, realism_for
+from tracehound.ingest import GroundTruth, Incident, PlantedFault, load
+from tracehound.sim import Fault, Realism, System
+from tracehound.sim.realism import CLEAN
 
 Split = Literal["dev", "test"]
 Group = Literal["healthy", "faulted", "ending"]
@@ -28,14 +33,24 @@ GROUP_OFFSET: dict[str, int] = {"healthy": 0, "faulted": 100_000, "ending": 200_
 
 @dataclass(frozen=True)
 class Scenario:
+    """One benchmark run. ``fault`` is the incident's cause; ``unrelated`` faults are not."""
+
     seed: int
     group: Group
     fault: Fault | None
     duration_s: float
+    realism: Realism = CLEAN
+    unrelated: tuple[Fault, ...] = ()
 
 
 def make_scenarios(
-    split: Split, group: Group, count: int, *, duration_s: float = 600.0, system: str = "shop"
+    split: Split,
+    group: Group,
+    count: int,
+    *,
+    duration_s: float = 600.0,
+    system: str = "shop",
+    realism: Setting = "clean",
 ) -> list[Scenario]:
     """``count`` scenarios of one group. The same arguments always give the same scenarios.
 
@@ -44,9 +59,15 @@ def make_scenarios(
     """
     if split not in SPLIT_OFFSET or group not in get_args(Group) or count < 0:
         raise ValueError(f"bad scenario request: {split!r}, {group!r}, {count}")
-    services = System.example(system).topology.service_names
+    topology = System.example(system).topology
     first = SPLIT_OFFSET[split] + GROUP_OFFSET[group]
-    return [_scenario(seed, group, duration_s, services) for seed in range(first, first + count)]
+    scenarios = []
+    for seed in range(first, first + count):
+        plain = _scenario(seed, group, duration_s, topology.service_names)
+        cause = plain.fault.service if plain.fault else None
+        real, unrelated = realism_for(realism, seed, topology, cause, duration_s)
+        scenarios.append(Scenario(seed, group, plain.fault, duration_s, real, unrelated))
+    return scenarios
 
 
 def _scenario(seed: int, group: Group, duration_s: float, services: tuple[str, ...]) -> Scenario:
@@ -66,10 +87,19 @@ def _scenario(seed: int, group: Group, duration_s: float, services: tuple[str, .
 def simulate(scenario: Scenario, *, rps: float, metric_interval_s: float) -> Incident:
     """Run a scenario on ``shop``, save it to a temporary folder and load it back, so the
     engine reads it exactly as it would read a user's data."""
-    faults = [scenario.fault] if scenario.fault else []
+    faults = ([scenario.fault] if scenario.fault else []) + list(scenario.unrelated)
     run = System.example("shop").run(
         duration=scenario.duration_s, rps=rps, seed=scenario.seed, faults=faults,
-        metric_interval_s=metric_interval_s,
+        metric_interval_s=metric_interval_s, realism=scenario.realism,
     )  # fmt: skip
     with tempfile.TemporaryDirectory(prefix="tracehound-bench-") as folder:
         return load(run.save(folder))
+
+
+def planted_cause(scenario: Scenario, truth: GroundTruth | None) -> PlantedFault | None:
+    """The ground-truth record of the scenario's cause (not of its unrelated faults)."""
+    if scenario.fault is None or truth is None:
+        return None
+    fault = scenario.fault
+    (cause,) = (f for f in truth.faults if (f.service, f.kind) == (fault.service, fault.kind))
+    return cause

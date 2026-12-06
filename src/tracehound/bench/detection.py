@@ -25,7 +25,15 @@ from concurrent.futures import ProcessPoolExecutor
 from dataclasses import asdict, dataclass, field
 
 from tracehound._format import NS_PER_S
-from tracehound.bench.scenarios import Group, Scenario, Split, make_scenarios, simulate
+from tracehound.bench.realism import SETTINGS, Setting
+from tracehound.bench.scenarios import (
+    Group,
+    Scenario,
+    Split,
+    make_scenarios,
+    planted_cause,
+    simulate,
+)
 from tracehound.bench.stats import summary, wilson
 from tracehound.detect import DetectConfig, detect
 
@@ -61,10 +69,10 @@ def run_scenario(scenario: Scenario, setup: Setup) -> Outcome:
     anomalies = detect(incident, setup.config).anomalies
     detect_s = time.perf_counter() - started
     fault = scenario.fault
-    if fault is None or incident.ground_truth is None:
+    planted = planted_cause(scenario, incident.ground_truth)
+    if fault is None or planted is None:
         found = tuple(f"{a.service} {a.signal}" for a in anomalies)
         return Outcome(scenario.seed, scenario.group, None, None, found, False, None, 0, detect_s)
-    (planted,) = incident.ground_truth.faults
     earliest_ok = planted.start_ns - round((setup.metric_interval_s + EARLY_SLACK_S) * NS_PER_S)
     hits = [
         a
@@ -149,8 +157,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--interval", type=float, default=1.0, help="metric interval, seconds")
     parser.add_argument("--workers", type=int, default=1)
     parser.add_argument("--metrics-only", action="store_true", help="no signals from traces")
+    parser.add_argument("--realism", choices=SETTINGS, default="clean")
     args = parser.parse_args(argv)
     split: Split = args.split
+    realism: Setting = args.realism
     counts: dict[Group, int] = {
         "healthy": args.healthy,
         "faulted": args.faulted,
@@ -158,11 +168,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     }
     scenarios: list[Scenario] = []
     for group, count in counts.items():
-        scenarios += make_scenarios(split, group, count, duration_s=args.duration)
+        scenarios += make_scenarios(split, group, count, duration_s=args.duration, realism=realism)
     config = DetectConfig(trace_signals=not args.metrics_only)
     setup = Setup(metric_interval_s=args.interval, config=config)
     outcomes = run_all(scenarios, setup, args.workers)
-    report = {"split": split, "setup": asdict(setup), **summarize(outcomes)}
+    report = {"split": split, "realism": realism, "setup": asdict(setup), **summarize(outcomes)}
     print(json.dumps(report, indent=2, sort_keys=True))
     return 0
 
