@@ -12,9 +12,11 @@ into the run, at a millisecond offset, so it rarely lines up with a metric inter
 """
 
 import random
+import tempfile
 from dataclasses import dataclass
 from typing import Literal, get_args
 
+from tracehound.ingest import Incident, load
 from tracehound.sim import Fault, System
 
 Split = Literal["dev", "test"]
@@ -59,3 +61,15 @@ def _scenario(seed: int, group: Group, duration_s: float, services: tuple[str, .
     lasts = round(rng.uniform(0.1, 0.3) * duration_s, 3) if group == "ending" else None
     fault = Fault(kind, service, at=at, duration=lasts)  # type: ignore[arg-type]
     return Scenario(seed, group, fault, duration_s)
+
+
+def simulate(scenario: Scenario, *, rps: float, metric_interval_s: float) -> Incident:
+    """Run a scenario on ``shop``, save it to a temporary folder and load it back, so the
+    engine reads it exactly as it would read a user's data."""
+    faults = [scenario.fault] if scenario.fault else []
+    run = System.example("shop").run(
+        duration=scenario.duration_s, rps=rps, seed=scenario.seed, faults=faults,
+        metric_interval_s=metric_interval_s,
+    )  # fmt: skip
+    with tempfile.TemporaryDirectory(prefix="tracehound-bench-") as folder:
+        return load(run.save(folder))

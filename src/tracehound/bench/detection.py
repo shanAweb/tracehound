@@ -18,7 +18,6 @@ detect. Run it with ``python -m tracehound.bench.detection --help``.
 import argparse
 import json
 import sys
-import tempfile
 import time
 from collections import Counter
 from collections.abc import Sequence
@@ -26,11 +25,9 @@ from concurrent.futures import ProcessPoolExecutor
 from dataclasses import asdict, dataclass, field
 
 from tracehound._format import NS_PER_S
-from tracehound.bench.scenarios import Group, Scenario, Split, make_scenarios
+from tracehound.bench.scenarios import Group, Scenario, Split, make_scenarios, simulate
 from tracehound.bench.stats import summary, wilson
 from tracehound.detect import DetectConfig, detect
-from tracehound.ingest import load
-from tracehound.sim import System
 
 EARLY_SLACK_S = 5.0
 
@@ -59,13 +56,7 @@ class Outcome:
 
 
 def run_scenario(scenario: Scenario, setup: Setup) -> Outcome:
-    faults = [scenario.fault] if scenario.fault else []
-    run = System.example("shop").run(
-        duration=scenario.duration_s, rps=setup.rps, seed=scenario.seed, faults=faults,
-        metric_interval_s=setup.metric_interval_s,
-    )  # fmt: skip
-    with tempfile.TemporaryDirectory(prefix="tracehound-bench-") as folder:
-        incident = load(run.save(folder))
+    incident = simulate(scenario, rps=setup.rps, metric_interval_s=setup.metric_interval_s)
     started = time.perf_counter()
     anomalies = detect(incident, setup.config).anomalies
     detect_s = time.perf_counter() - started

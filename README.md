@@ -9,11 +9,12 @@ no API key, benchmarked on a built-in fault simulator.
 ![Python](https://img.shields.io/badge/python-3.12%2B-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
-> **Status: pre-alpha. Steps 1-3 and 4a of the roadmap are done: project skeleton, CI, a
+> **Status: pre-alpha. Steps 1-4b of the roadmap are done: project skeleton, CI, a
 > fault-injection simulator that produces labelled incidents, `tracehound.load()`, which reads and
 > validates an incident folder, anomaly detection with onset times (in metrics, and in each
-> service's self time from traces), measured on held-out incidents, and the service call graph
-> with where each failure began.**
+> service's self time from traces), the service call graph with where each failure began, and
+> root-cause ranking with evidence. Detection and ranking are measured on held-out incidents.
+> The simulator is still too clean to trust the ranking numbers; Step 4c makes it harder.**
 > Tracehound is being built in small, tested, separately-committed steps. Anything marked
 > *planned* below does not work yet. The [Roadmap](#roadmap) shows exactly what exists today.
 
@@ -92,25 +93,95 @@ incident folder --> 1 Ingest --> 2 Detect --> 3 Correlate --> 4 Localize --> 5 R
 |---|---|---|
 | 1 Ingest | Reads and validates metrics and trace spans into typed, columnar data | stdlib `csv`/`json` + numpy |
 | 2 Detect | Compares each signal with its own baseline and finds the stretch of time in which it moved away from normal: **when** it began, when it ended, how far it moved. Signals are the metrics plus each service's self time from traces | robust baseline (median/MAD) or rank-based normal scores + scan statistic + minimum effect size ([details](#how-detect-finds-an-anomaly-and-its-onset)) |
-| 3 Correlate | Groups anomalies that begin close together into one incident | 1-D gap clustering on onset times |
-| 4 Localize | Builds the service graph from traces (done), works out where each failure began (done) and ranks the most likely cause (Step 4b) | span tree + networkx + personalized PageRank + timing ([details](#signals-from-traces-self-time-and-where-failures-begin)) |
+| 3 Correlate | Groups anomalies whose active periods overlap into episodes: a fault and its victims stay together, an unrelated burst does not | interval overlap (sweep line) |
+| 4 Localize | Builds the service graph from traces, ranks each episode's suspects, and lists the evidence: victims explained, traffic starved, failed requests that began there | span tree + networkx + personalized PageRank ([details](#how-a-root-cause-is-ranked)) |
 | 5 Report | Emits ranked hypotheses with evidence | deterministic JSON + text renderer |
 
 ### How a root cause is ranked
 
-1. **Build the call graph.** In a trace, a span whose parent span belongs to another service is a
-   call. Aggregated over many traces this gives a directed graph: `caller -> callee`.
-2. **Faults travel the other way.** A slow or failing *callee* makes its *callers* slow or fail. So
-   blame flows from each victim towards the services it calls.
-3. **Score each anomalous service** on three signals:
-   - **onset**: it started misbehaving earliest. This is the estimated start of the change, not
-     the moment an alarm fired, because large changes trip alarms sooner.
-   - **magnitude**: how strong its anomaly is.
-   - **coverage**: how many anomalous callers its fault explains.
-4. **Propagate** with a personalized PageRank walk from victims toward the services they call,
-   which concentrates blame on the service that explains the most damage.
-5. **Rank and explain.** The output is the top-k services, each with a `score` (its share of the
-   blame, summing to 1 across candidates) and the concrete evidence behind it.
+1. **Group the anomalies into episodes (Correlate).** Anomalies whose active periods overlap,
+   directly or through a chain of others, form one episode. A fault and its victims overlap: the
+   cause stays anomalous while its callers degrade, even when a slow leak takes minutes to reach
+   them. An unrelated burst before or after becomes an episode of its own.
+2. **Build the call graph** from traces: a span whose parent belongs to another service is one
+   call, `caller -> callee`.
+3. **Pick the suspects.** Every service with an anomaly in the episode is a suspect, except for
+   a traffic drop: a service whose callers stopped calling it (for example, after failing early)
+   is *starved*, not broken. A suspect's strength is the evidence of its strongest anomaly.
+4. **Walk the blame.** Faults travel from callee to caller, so blame travels from caller to
+   callee. A personalized PageRank walker starts at a suspect (chosen in proportion to strength),
+   keeps stepping to an anomalous callee (again in proportion to strength), stays where no
+   anomalous callee is left, and restarts with probability 0.15 per step. A suspect's share of
+   the walker's time is its share of the episode's blame. Blame therefore collects where a
+   chain of anomalous callers ends, at the service that explains the others.
+5. **Score and rank.** `score` = the episode's share of all the evidence x the service's share
+   within its episode. Scores sum to 1 over all hypotheses. A score is a share of blame, not a
+   probability.
+6. **Show the evidence.** Each hypothesis lists its own anomalies, its *victims* (anomalous
+   callers it explains through a chain of anomalous callers), the services it *starved*, and how
+   many failed requests in the recorded traces *began* in it (each failure followed from culprit
+   to culprit, see [below](#signals-from-traces-self-time-and-where-failures-begin)).
+
+The walk's direction is what makes it work. On the chain `checkout -> cart -> payments-db` with
+all three anomalous, it gives payments-db 0.86, cart 0.09 and checkout 0.05. The same walk on the
+reversed graph gives checkout 0.86, which blames the victim.
+
+**Measured on held-out test seeds.** These seeds were never used to choose or tune anything. Each
+run is a 10 min `shop` run at 50 rps with one random fault: 100 faults that last to the end and
+60 that end. A cause counts as ranked at the position of the first hypothesis naming it; if
+Detect never flagged it, it is a miss (reciprocal rank 0). Every number comes from
+`python -m tracehound.bench.localization`, which scores the blame walk and two baselines on the
+same anomalies. Brackets are 95% Wilson intervals.
+
+| Ranker | Top-1, 1 s metrics | Top-3 | MRR | Top-1, 15 s metrics | MRR |
+|---|---|---|---|---|---|
+| **Blame walk** (shipped) | **159 / 160** [0.965, 0.999] | 160 / 160 | 0.997 | **160 / 160** [0.977, 1.00] | 1.000 |
+| Earliest onset first (baseline) | 138 / 160 [0.80, 0.91] | 160 / 160 | 0.925 | 139 / 160 [0.81, 0.91] | 0.921 |
+| Same walk, reversed graph (baseline) | 47 / 160 [0.23, 0.37] | 140 / 160 | 0.564 | 51 / 160 [0.25, 0.39] | 0.591 |
+| Blame walk, metrics only (`--metrics-only`) | 138 / 160 [0.80, 0.91] | 139 / 160 | 0.866 | 139 / 160 [0.81, 0.91] | 0.869 |
+
+What these numbers say, and their limits:
+- **Direction is what matters.** The same walk on the reversed graph puts another service first
+  in 113 of 160 incidents. Timing alone (earliest onset first) gets 138: on dev seeds the cause
+  and its earliest anomalous caller began within 1 s of each other in 62 of 107 incidents, and a
+  slow build-up can be dated after its victims.
+- **The one miss is an unrelated anomaly.** A saturation fault in frontend (the service every
+  request enters) overlapped a 4 s error burst in auth (0.00 -> 0.02, evidence 7.9: the same kind
+  of chance burst that flags 2 of 100 healthy runs). auth is a callee of frontend, and the walk
+  hands all of a caller's blame to any anomalous callee, so auth took 0.87 of the blame. It was
+  not tuned away on test seeds. Three fixes are candidates, and each changes nothing on dev
+  seeds today: keeping some blame at a service with its own self-time anomaly; requiring a
+  callee's anomaly to begin before its caller's; and following where the caller's failures
+  began. Step 4c adds unrelated anomalies on purpose and will choose between them on dev seeds.
+- **With metrics only, the 21 misses are all regressions** that no metric shows (see Detect).
+  Every cause that Detect flagged was ranked first, apart from the miss above.
+- **Healthy runs:** 2 of 100 get a hypothesis at 1 s (the two error bursts Detect flags), 0 of 100
+  at 15 s. Deciding that a lone weak burst is not an incident is the Explain report's job (Step 5).
+- **Timing is not checked by this score.** It asks which service, not when. A stricter rule (the
+  cause must also be flagged while its fault was active, in an episode overlapping it) changed
+  none of 640 results: test and dev seeds, at 1 s and at 15 s.
+- **Time:** the whole engine (span tree, detect and localize) takes 64 ms per incident of about
+  16,000 spans, or 40 ms per 10,000 spans, in one process (median of 30 dev incidents). Localize
+  itself takes 5.7 ms of that.
+
+**Chosen by measurement on dev seeds, not by taste.** Each idea below was tried on the 160 dev
+incidents at 1 s and at 15 s. It was kept only if it helped, and dropped if it did nothing or
+did harm:
+
+| Idea | Dev result | Decision |
+|---|---|---|
+| Group by onset time (a new episode after a 10 s gap), instead of by overlap | split 62 of 160 incidents into 2 to 9 episodes; at 15 s, Top-1 fell to 156/160 (10 s gap) or 158/160 (30 s gap) | overlap kept: it split only 2 incidents, both at a genuinely unrelated burst |
+| Only follow an edge if the callee's anomaly began no later than the caller's (plus 0, 5 or 30 s) | at 1 s, no gain (1 incident lost with 0 s); at 15 s, 1 incident lost at every tolerance | dropped: a slow ramp's onset can be dated after its victims' (by up to 7 s at 1 s, 75 s at 15 s) |
+| Strength = evidence, log(evidence) or 1 for every suspect | Top-1 160 / 160 / 158 of 160 at 1 s; evidence gave the widest lead over the runner-up (median 0.87 of the blame, against 0.86 and 0.85) | evidence |
+| Keep blame at a service with a self-time anomaly (a self-loop) | no change | dropped: once callers queue (Step 4c), victims show self time too |
+| Weight edges by where the caller's failures began | no change | not used for ranking; reported as evidence |
+| Restart probability 0.5 to 0.01 (alpha 0.5 to 0.99) | no change | 0.15, PageRank's usual value |
+
+**Why these numbers are too good.** In today's simulator calls are sequential, clocks agree,
+every service is traced and a slow callee never slows its caller's own work. So a fault leaves a
+clean trail and the call graph is complete. Real systems are messier. Step 4c adds clock skew,
+parallel calls, untraced services, queueing in callers and unrelated anomalies, and reports
+accuracy for each, before any of these numbers count towards the targets.
 
 ### How Detect finds an anomaly and its onset
 
@@ -232,8 +303,8 @@ tops out near 3 sigma; compare `observed` with `baseline` instead.
 count every request. Scanning per-span errors was tried and rejected. Errors are 0/1 events, and
 a chance cluster of four errors among five spans passed the threshold in 1.1% of noise series at
 a 3% background error rate. Grouping errors 10 spans at a time still gave 0.5%. Traces instead say
-*where* errors began, which Localize uses (Step 4b). For example, in the latency fault below,
-475 of cart's 478 failures were `CALLEE_TIMEOUT` with payments-db as the culprit.
+*where* errors began, which Localize reports as evidence. For example, in the latency fault
+below, 475 of cart's 478 failures were `CALLEE_TIMEOUT` with payments-db as the culprit.
 
 
 > **Vocabulary.** Tracehound uses *caller*, *callee*, *victim* and *root cause*. It avoids
@@ -408,7 +479,7 @@ The fault was planted at +240 s. The self-time anomaly began between two spans a
 slower and failed, but not in their own work. In metrics, the cause shows by far the largest
 shift: 365 sigma against 51 to 146 for its victims. Five services are flagged, and the three not
 on the failing path (auth, catalog, catalog-db) are not. Telling the cause from its victims is
-Localize's job (Step 4b). `detect(incident, DetectConfig(...))` changes the baseline fraction,
+[Localize's job](#works-today-rank-the-root-cause). `detect(incident, DetectConfig(...))` changes the baseline fraction,
 threshold or 4-sigma cap; `DetectConfig(trace_signals=False)` checks metrics only.
 
 ### Works today: the call graph, and where each failure began
@@ -434,6 +505,35 @@ print(set(spans.service[tree.culprit[cart_failed & (tree.failure == Failure.CALL
 Every edge carries the number of recorded calls. `tree.culprit` holds the row of the child span
 responsible for a failure, or `NO_SPAN` (-1) when the failure began in the span itself.
 
+### Works today: rank the root cause
+
+```python
+from tracehound.localize import localize
+
+found = localize(incident, detection)  # the incident and detection from above
+print(len(found.episodes), found.episodes[0].services)
+# 1 ('cart', 'checkout', 'frontend', 'payments', 'payments-db')
+
+for rank, h in enumerate(found.hypotheses[:3], 1):
+    onset_s = (h.onset_ns - incident.meta.start_ns) / 1e9
+    print(
+        f"#{rank} {h.service:11s} score {h.score:.2f}  onset +{onset_s:.1f}s  victims "
+        f"{len(h.victims)}  failed requests begun here {h.failures_began_here}/{h.failed_requests}"
+    )
+# #1 payments-db score 0.81  onset +239.2s  victims 4  failed requests begun here 479/486
+# #2 cart        score 0.06  onset +240.0s  victims 2  failed requests begun here 1/486
+# #3 checkout    score 0.06  onset +240.0s  victims 1  failed requests begun here 1/486
+
+print(found.hypotheses[0].victims, found.rank_of("payments-db"))
+# ('cart', 'checkout', 'frontend', 'payments') 1
+```
+
+All 25 anomalies form one episode. payments-db takes 0.81 of the blame. Its anomalies explain all
+four anomalous services that call it, and 479 of the 486 failed requests in the recorded traces
+began there. Every hypothesis also carries its own `anomalies`, the services it `starved` of
+traffic, and its `episode`. `localize(incident, detection, tree=tree)` reuses a span tree you
+already built (`detect` takes `tree=` too), which saves about 30 ms per incident.
+
 ### Planned API
 
 > *Planned.* This is the target public surface, built step by step; see the [Roadmap](#roadmap).
@@ -456,12 +556,13 @@ Example Explain output (illustrative):
 
 ```text
 INCIDENT incidents/payments_latency   window 14:02:00-14:04:30
-#1 payments-db   score 0.74   <- ROOT CAUSE
-   onset 14:02:03 (earliest) · latency p95 40ms -> 900ms · explains 4/4 anomalous callers
-#2 cart          score 0.17
-   onset 14:02:09 · calls payments-db (likely victim)
-#3 checkout      score 0.09
-   onset 14:02:11 · calls cart (likely victim)
+#1 payments-db   score 0.81   <- ROOT CAUSE
+   onset 14:02:03 · latency p95 57ms -> 1250ms · explains 4/4 anomalous callers
+   479 of 486 failed requests began here
+#2 cart          score 0.06
+   onset 14:02:04 · calls payments-db (likely victim)
+#3 checkout      score 0.06
+   onset 14:02:04 · calls cart (likely victim)
 ```
 
 ## Input format: the incident folder
@@ -565,15 +666,18 @@ Every metric is computed on simulated incidents where the true cause is known. N
 
 | Mode | Metric | Target (v0) | Current |
 |---|---|---|---|
-| Explain | Top-1 accuracy (true cause ranked #1) | >= 0.75 | not measured yet |
-| Explain | Top-3 accuracy | >= 0.90 | not measured yet |
-| Explain | Mean reciprocal rank | >= 0.80 | not measured yet |
+| Explain | Top-1 accuracy (true cause ranked #1) | >= 0.75 | 0.994 [0.965, 0.999] * |
+| Explain | Top-3 accuracy | >= 0.90 | 1.000 [0.977, 1.00] * |
+| Explain | Mean reciprocal rank | >= 0.80 | 0.997 * |
 | Guard | Regression recall | >= 0.90 | not measured yet |
 | Guard | False-positive rate on clean runs | <= 0.05 | not measured yet |
-| Engine | Time to localize one incident | report only | not measured yet |
+| Engine | Time to localize one incident | report only | 40 ms per 10,000 spans (64 ms per incident) |
 
-Stage results measured so far: **Detect** (stage 2), on held-out seeds. See
-[How Detect finds an anomaly and its onset](#how-detect-finds-an-anomaly-and-its-onset).
+\* Held-out seeds, 160 incidents, 1 s metrics ([details](#how-a-root-cause-is-ranked)). These
+are measured on today's simulator, which is too clean to count against the targets: no clock
+skew, no parallel calls, every service traced. Step 4c makes it harder and reports accuracy per
+difficulty, and only then do these rows count. Stage results so far: **Detect** and
+**Localize**, on held-out seeds.
 
 The protocol keeps these numbers honest:
 
@@ -621,6 +725,11 @@ pytest                  # tests, docstring examples (doctests) and the repositor
 python -m tracehound.bench.detection --split test --workers 4
 python -m tracehound.bench.detection --split test --interval 15 --workers 4
 python -m tracehound.bench.detection --split test --workers 4 --metrics-only  # no trace signals
+
+# Reproduce the Localize numbers (Top-1, Top-3, MRR for the blame walk and both baselines)
+python -m tracehound.bench.localization --split test --workers 4
+python -m tracehound.bench.localization --split test --interval 15 --workers 4
+python -m tracehound.bench.localization --split test --workers 4 --metrics-only
 ```
 
 CI runs the same four checks on Python 3.12, 3.13 and 3.14, on Linux and macOS.
@@ -654,11 +763,16 @@ tracehound/
 │   │   ├── baseline.py    normal level and noise (median/MAD, or mean/std); normal scores
 │   │   ├── signals.py     bad direction and minimum effect per signal
 │   │   └── anomaly.py     Anomaly, Detection, DetectConfig
-│   ├── correlate/       stage 3: group anomalies into one incident
+│   ├── correlate/       stage 3: group anomalies into episodes
+│   │   └── episodes.py    Episode and correlate(): anomalies whose periods overlap
 │   ├── graph/           how requests flowed (used by Detect and Localize)
-│   │   ├── tree.py        span_tree(): parents, self time, why each span failed, culprit
+│   │   ├── tree.py        span_tree(): parents, self time, why each span failed, culprit;
+│   │   │                  failure_roots(): the span where each failure began
 │   │   └── calls.py       call_graph(): caller -> callee edges with call counts
-│   ├── localize/        stage 4: rank root causes (planned, Step 4b)
+│   ├── localize/        stage 4: rank root causes
+│   │   ├── localizer.py   localize(), Hypothesis, Localization
+│   │   ├── walk.py        blame_walk(): personalized PageRank, caller -> callee
+│   │   └── explains.py    victims, starved services, failed requests by origin
 │   ├── report/          stage 5: JSON + text renderers
 │   ├── sim/             fault-injection simulator (ground-truth incidents)
 │   │   ├── topology.py    Service, Call, Topology (validated: acyclic, all reachable)
@@ -672,8 +786,10 @@ tracehound/
 │   └── bench/           benchmark harness (results.json: planned)
 │       ├── scenarios.py   deterministic dev/test scenarios with one random planted fault
 │       ├── detection.py   scores Detect: false alarms, cause found, onset error
+│       ├── localization.py  scores Localize: Top-1, Top-3, MRR, engine time
+│       ├── baselines.py   rankers to compare against: onset only, reversed walk
 │       └── stats.py       Wilson intervals and summaries
-├── tests/               unit tests per stage + end-to-end scenarios (sim/, ingest/, detect/, graph/, bench/)
+├── tests/               unit tests per stage + end-to-end scenarios (one folder per subpackage)
 └── pyproject.toml       packaging + tool configuration
 ```
 
@@ -689,8 +805,8 @@ Each step is built, tested and pushed on its own.
 | 3a | Ingest | Simulator output round-trips exactly; every format rule rejects bad input with file and line | ✅ done |
 | 3b | Detect | Detector recall, false-alarm rate and onset error measured against ground truth | ✅ done |
 | 4a | Graph + trace signals | Call graph recovered exactly; self time detected with no extra false alarms; failure origin traced | ✅ done |
-| 4b | Correlate + Localize | Top-1/Top-3/MRR with intervals on dev seeds; ablation table | ⏳ next |
-| 4c | Simulator realism | Clock skew, parallel calls, untraced services, caller queueing, unrelated anomalies; accuracy per knob | planned |
+| 4b | Correlate + Localize | Top-1/Top-3/MRR with intervals on held-out seeds; baselines and ablations on dev seeds | ✅ done |
+| 4c | Simulator realism | Clock skew, parallel calls, untraced services, caller queueing, unrelated anomalies; accuracy per knob | ⏳ next |
 | 5 | Explain report | Golden-file tests; identical bytes across processes | planned |
 | 6 | Guard | Recall >= 0.90 and FPR <= 0.05 on held-out seeds | planned |
 | 7 | Benchmark + scoreboard | `results.json` generates this README's numbers | planned |

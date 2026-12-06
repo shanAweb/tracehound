@@ -28,6 +28,9 @@ class CallGraph:
     def __repr__(self) -> str:
         return f"CallGraph(services={len(self.services)}, edges={len(self.edges)})"
 
+    def __contains__(self, service: object) -> bool:
+        return service in self._graph
+
     @property
     def services(self) -> tuple[str, ...]:
         return tuple(sorted(self._graph.nodes))

@@ -7,7 +7,7 @@ stretch must pass two tests: the statistical evidence must reach the threshold, 
 must be large enough to matter.
 """
 
-from tracehound.detect.anomaly import Anomaly, DetectConfig, Detection, Source
+from tracehound.detect.anomaly import Anomaly, DetectConfig, Detection, Source, anomaly_order
 from tracehound.detect.detector import detect, detect_series
 from tracehound.detect.signals import BAD_DIRECTION, MIN_EFFECT, SELF_TIME, Direction, MinEffect
 from tracehound.detect.traces import detect_events
@@ -22,6 +22,7 @@ __all__ = [
     "Direction",
     "MinEffect",
     "Source",
+    "anomaly_order",
     "detect",
     "detect_events",
     "detect_series",

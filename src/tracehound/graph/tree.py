@@ -11,7 +11,8 @@ is the time a service spent on its own work, so it does not grow when a callee g
   up waiting for it;
 - ``OWN``: neither, so the failure began in this span.
 
-For the first two, ``culprit`` is the index of the responsible child span.
+For the first two, ``culprit`` is the index of the responsible child span, and
+``failure_roots`` follows culprits down to the span where the failure began.
 """
 
 from dataclasses import dataclass, fields
@@ -87,6 +88,23 @@ def span_tree(spans: Spans) -> SpanTree:
         failure=np.array(failure, dtype=np.int8),
         culprit=np.array(culprit, dtype=np.int64),
     )
+
+
+def failure_roots(tree: SpanTree) -> npt.NDArray[np.int64]:
+    """Row of the span where each failed span's failure began, or ``NO_SPAN`` if it did not fail.
+
+    The failure is followed from culprit to culprit until it reaches a span that failed on its
+    own (``OWN``), or a callee that was merely slow: the caller gave up waiting, so that is
+    where the failure began, whatever made the callee slow.
+    """
+    passed_on = (tree.failure == Failure.CALLEE_ERROR) | (tree.failure == Failure.CALLEE_TIMEOUT)
+    target = np.where(passed_on, tree.culprit, np.arange(len(tree)))
+    while True:  # pointer jumping: halves the remaining chain length on every pass
+        jumped = target[target]
+        if np.array_equal(jumped, target):
+            break
+        target = jumped
+    return np.where(tree.failure != Failure.NONE, target, NO_SPAN)
 
 
 def link_parents(spans: Spans) -> npt.NDArray[np.int64]:

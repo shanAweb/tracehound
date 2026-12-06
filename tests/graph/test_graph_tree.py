@@ -1,10 +1,10 @@
-"""``span_tree`` on hand-built traces: parents, self time and why each span failed."""
+"""``span_tree`` on hand-built traces: parents, self time, why each span failed and where."""
 
 import numpy as np
 import pytest
 
 from tests.graph.spans import Row, make_spans, row_of
-from tracehound.graph import NO_SPAN, Failure, SpanTree, link_parents, span_tree
+from tracehound.graph import NO_SPAN, Failure, SpanTree, failure_roots, link_parents, span_tree
 from tracehound.ingest import Spans
 
 ROWS: list[Row] = [
@@ -115,3 +115,30 @@ def test_parents_need_the_same_trace() -> None:
 def test_spans_without_children_keep_their_whole_duration(spans: Spans, tree: SpanTree) -> None:
     leaves = ~np.isin(np.arange(len(spans)), tree.parent)
     assert np.array_equal(tree.self_ns[leaves], spans.duration_ns[leaves])
+
+
+def test_failure_roots_follow_culprits_to_where_the_failure_began(
+    spans: Spans, tree: SpanTree
+) -> None:
+    roots = failure_roots(tree)
+
+    def root(span_id: str) -> str:
+        r = roots[row_of(spans, span_id)]
+        return "" if r == NO_SPAN else str(spans.span_id[r])
+
+    assert [root(s) for s in ("p", "q", "r", "m")] == ["r", "r", "r", "m"]
+    assert root("x") == "y"  # x timed out on y: y was slow, so the failure began there
+    assert root("a") == root("y") == ""  # spans that did not fail have no root
+
+
+def test_failure_roots_cross_errors_and_timeouts() -> None:
+    spans = make_spans(
+        [
+            ("t", "A", "", "web", 0, 50, True),  # B failed: a callee error
+            ("t", "B", "A", "api", 5, 40, True),  # gave up on C: a timeout
+            ("t", "C", "B", "db", 10, 500, False),  # slow, never failed
+        ]
+    )
+    roots = failure_roots(span_tree(spans))
+    assert roots[row_of(spans, "A")] == roots[row_of(spans, "B")] == row_of(spans, "C")
+    assert roots[row_of(spans, "C")] == NO_SPAN

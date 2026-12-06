@@ -9,7 +9,7 @@ import pytest
 
 import tracehound
 
-STAGE_PACKAGES = ["ingest", "detect", "correlate", "graph", "report", "sim", "bench"]
+STAGE_PACKAGES = ["ingest", "detect", "correlate", "graph", "localize", "report", "sim", "bench"]
 
 # Optional extras (`tracehound[ml]`, `tracehound[pandas]`): the core package must
 # never import them, so a plain install stays lean.

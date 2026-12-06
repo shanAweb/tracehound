@@ -62,6 +62,11 @@ class Anomaly:
         return (self.end_ns - self.onset_ns) / 1e9
 
 
+def anomaly_order(a: Anomaly) -> tuple[int, str, str, str, str]:
+    """The one sort order for anomalies: onset, then service, signal, direction and source."""
+    return a.onset_ns, a.service, a.signal, a.direction, a.source
+
+
 @dataclass(frozen=True)
 class Detection:
     """Every anomaly in an incident, sorted by onset, then service, signal and direction.

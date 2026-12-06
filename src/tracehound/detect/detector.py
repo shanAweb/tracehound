@@ -5,11 +5,11 @@ import numpy.typing as npt
 
 from tracehound._format import NS_PER_MS, NS_PER_S
 from tracehound.detect import baseline
-from tracehound.detect.anomaly import Anomaly, DetectConfig, Detection
+from tracehound.detect.anomaly import Anomaly, DetectConfig, Detection, anomaly_order
 from tracehound.detect.scan import strongest_segment
 from tracehound.detect.signals import bad_directions, is_material
 from tracehound.detect.traces import detect_events, trace_series
-from tracehound.graph import span_tree
+from tracehound.graph import SpanTree, span_tree
 from tracehound.ingest import Incident
 
 DEFAULT_CONFIG = DetectConfig()
@@ -65,9 +65,14 @@ def detect_series(
     return found
 
 
-def detect(incident: Incident, config: DetectConfig = DEFAULT_CONFIG) -> Detection:
+def detect(
+    incident: Incident, config: DetectConfig = DEFAULT_CONFIG, *, tree: SpanTree | None = None
+) -> Detection:
     """Check every metric series, and every service's self time from traces, against its own
-    baseline window (by default the first third of the recording)."""
+    baseline window (by default the first third of the recording).
+
+    ``tree`` is ``span_tree(incident.spans)``; pass it if you already have it, to save time.
+    """
     meta = incident.meta
     window_ns = meta.end_ns - meta.start_ns
     baseline_end_ns = meta.start_ns + round(config.baseline_fraction * window_ns)
@@ -85,7 +90,7 @@ def detect(incident: Incident, config: DetectConfig = DEFAULT_CONFIG) -> Detecti
         )
         results.append((service, signal, found))
     if config.trace_signals and len(incident.spans):
-        tree = span_tree(incident.spans)
+        tree = span_tree(incident.spans) if tree is None else tree
         for service, signal, timestamps_ns, values in trace_series(incident.spans, tree):
             found = detect_events(
                 service,
@@ -97,10 +102,7 @@ def detect(incident: Incident, config: DetectConfig = DEFAULT_CONFIG) -> Detecti
                 config=config,
             )
             results.append((service, signal, found))
-    anomalies = sorted(
-        (a for _, _, found in results for a in found or []),
-        key=lambda a: (a.onset_ns, a.service, a.signal, a.direction, a.source),
-    )
+    anomalies = sorted((a for _, _, found in results for a in found or []), key=anomaly_order)
     skipped = tuple((service, signal) for service, signal, found in results if found is None)
     return Detection(
         anomalies=tuple(anomalies),
