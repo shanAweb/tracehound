@@ -6,8 +6,9 @@ blamed, and for which of its anomalies (so the scorer can check *when* as well a
 - ``walk``: ``tracehound.localize.localize`` (what Tracehound reports), one pair per hypothesis.
 - ``onset``: the suspect whose first anomaly began earliest, then the strongest. Uses timing
   only, no call graph. One pair per service.
-- ``reversed``: the same blame walk on the reversed call graph (callee -> caller), which is
-  what a "PageRank over the reversed graph" gives. It shows that the direction matters.
+- ``reversed``: the same blame walk (same strengths, same time coverage, same edges for
+  untraced services) on the reversed call graph (callee -> caller), which is what a "PageRank
+  over the reversed graph" gives. It shows that the direction matters.
 """
 
 from collections.abc import Callable, Sequence
@@ -17,7 +18,14 @@ from tracehound.correlate import correlate
 from tracehound.detect import Anomaly, Detection
 from tracehound.graph import SpanTree, call_graph
 from tracehound.ingest import Incident, PlantedFault
-from tracehound.localize import blame_walk, is_starvation, localize, strengths
+from tracehound.localize import (
+    active_periods,
+    blame_walk,
+    is_starvation,
+    localize,
+    strengths,
+    untraced_edges,
+)
 
 Ranker = Literal["walk", "onset", "reversed"]
 Blamed = tuple[str, tuple[Anomaly, ...]]
@@ -42,13 +50,15 @@ def by_onset(incident: Incident, detection: Detection, tree: SpanTree) -> list[B
 
 
 def by_reversed_walk(incident: Incident, detection: Detection, tree: SpanTree) -> list[Blamed]:
-    edges = [(callee, caller) for caller, callee, _ in call_graph(incident.spans, tree).edges]
+    recorded = [(caller, callee) for caller, callee, _ in call_graph(incident.spans, tree).edges]
+    every = recorded + list(untraced_edges(incident, tree, recorded))
+    edges = [(callee, caller) for caller, callee in every]
     episodes = correlate(detection.anomalies)
     suspects = [strengths(e) for e in episodes]
     total = sum(sum(s.values()) for s in suspects)
     scored: list[tuple[float, str, tuple[Anomaly, ...]]] = []
     for episode, strength in zip(episodes, suspects, strict=True):
-        for service, share in blame_walk(edges, strength).items():
+        for service, share in blame_walk(edges, strength, active_periods(episode)).items():
             own = tuple(a for a in episode.anomalies if a.service == service)
             scored.append((share * sum(strength.values()) / total, service, own))
     scored.sort(key=lambda x: (-round(x[0], 12), x[1]))

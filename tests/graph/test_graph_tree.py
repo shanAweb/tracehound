@@ -8,7 +8,7 @@ from tracehound.graph import NO_SPAN, Failure, SpanTree, failure_roots, link_par
 from tracehound.ingest import Spans
 
 ROWS: list[Row] = [
-    # Parallel calls: b and c overlap, d is still running when a (which succeeded) ends.
+    # Parallel calls: b and c overlap; d seems to outlive a, which succeeded (so it waited).
     ("t1", "a", "", "web", 0, 100, False),
     ("t1", "b", "a", "db", 10, 30, False),
     ("t1", "c", "a", "db", 20, 50, False),
@@ -54,9 +54,12 @@ def test_self_time_counts_overlapping_children_once(spans: Spans, tree: SpanTree
     def self_ns(span_id: str) -> int:
         return int(tree.self_ns[row_of(spans, span_id)])
 
-    assert self_ns("a") == 100 - (40 + 10)  # children cover 10-50 and 90-100 (clipped)
-    assert self_ns("x") == 5  # the call to y covers 5-50
-    assert self_ns("h") == 5  # the skewed child counts only inside its parent's window
+    # a waited for d, so cache's clock runs at least 20 ns ahead of web's: d is compared with
+    # a at 70-100. Children then cover 10-50 and 70-100.
+    assert int(tree.clock_shift_ns[row_of(spans, "d")]) == 20
+    assert self_ns("a") == 100 - (40 + 30)
+    assert self_ns("x") == 5  # x gave up on y (it failed), so y's end says nothing about clocks
+    assert self_ns("h") == 5  # one service, one clock: the child counts only inside the window
     assert self_ns("orphan") == 7 and self_ns("b") == 20
 
 
@@ -71,7 +74,7 @@ def test_each_failure_is_traced_to_where_it_began(spans: Spans, tree: SpanTree) 
     assert why("p") == (Failure.CALLEE_ERROR, "q")
     assert why("x") == (Failure.CALLEE_TIMEOUT, "y")
     assert why("m") == (Failure.OWN, "")
-    assert why("a") == (Failure.NONE, "")  # d outlived a, but a did not fail
+    assert why("a") == (Failure.NONE, "")  # a did not fail
 
 
 def test_the_first_failing_callee_is_the_culprit() -> None:

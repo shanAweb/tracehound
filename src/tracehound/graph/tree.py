@@ -13,6 +13,10 @@ is the time a service spent on its own work, so it does not grow when a callee g
 
 For the first two, ``culprit`` is the index of the responsible child span, and
 ``failure_roots`` follows culprits down to the span where the failure began.
+
+Both compare a child's times with its parent's, and each service stamps its spans with its own
+clock. Children are therefore first moved by their service's estimated clock offset from the
+parent's service (``clocks.clock_shifts``); when the clocks agree, nothing moves.
 """
 
 from dataclasses import dataclass, fields
@@ -22,9 +26,9 @@ from itertools import groupby
 import numpy as np
 import numpy.typing as npt
 
+from tracehound.graph.clocks import NO_SPAN as NO_SPAN
+from tracehound.graph.clocks import clock_shifts
 from tracehound.ingest.spans import ROOT, Spans
-
-NO_SPAN = -1  # in ``parent`` and ``culprit``: there is no such span
 
 
 class Failure(IntEnum):
@@ -42,12 +46,15 @@ class SpanTree:
 
     ``parent[i]`` is the row of span ``i``'s parent, or ``NO_SPAN`` for a root span and for a
     span whose parent was not recorded. ``failure[i]`` holds a ``Failure`` value.
+    ``clock_shift_ns[i]`` was subtracted from span ``i``'s times to compare it with its parent:
+    its service's estimated clock offset from the parent's service.
     """
 
     parent: npt.NDArray[np.int64]
     self_ns: npt.NDArray[np.int64]
     failure: npt.NDArray[np.int8]
     culprit: npt.NDArray[np.int64]
+    clock_shift_ns: npt.NDArray[np.int64]
 
     def __post_init__(self) -> None:
         for f in fields(self):
@@ -65,28 +72,30 @@ class SpanTree:
 def span_tree(spans: Spans) -> SpanTree:
     """Link every span to its parent and work out its self time and why it failed."""
     parent = link_parents(spans)
+    shift = clock_shifts(spans, parent)
     start, end = spans.start_ns.tolist(), spans.end_ns.tolist()
+    # A child's times on its parent's clock.
+    begin, finish = (spans.start_ns - shift).tolist(), (spans.end_ns - shift).tolist()
     error = spans.error.tolist()
     covered = [0] * len(spans)
     failure = [Failure.OWN if e else Failure.NONE for e in error]
     culprit = [NO_SPAN] * len(spans)
 
-    # Rows are sorted by start time, so a stable sort by parent keeps each one's children
-    # in the order they started.
     order = np.argsort(parent, kind="stable").tolist()
     for p, group in groupby(order, key=lambda i: int(parent[i])):
         if p == NO_SPAN:
             continue
-        kids = list(group)
-        covered[p] = _union_inside(start[p], end[p], [(start[k], end[k]) for k in kids])
+        kids = sorted(group, key=lambda k: (begin[k], k))  # in the order they started
+        covered[p] = _union_inside(start[p], end[p], [(begin[k], finish[k]) for k in kids])
         if error[p]:
-            failure[p], culprit[p] = _why_failed(end[p], kids, end, error)
+            failure[p], culprit[p] = _why_failed(end[p], kids, finish, error)
 
     return SpanTree(
         parent=parent,
         self_ns=spans.duration_ns - np.array(covered, dtype=np.int64),
         failure=np.array(failure, dtype=np.int8),
         culprit=np.array(culprit, dtype=np.int64),
+        clock_shift_ns=shift,
     )
 
 

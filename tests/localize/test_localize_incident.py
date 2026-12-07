@@ -69,7 +69,7 @@ def test_a_large_cascade_outranks_a_small_unrelated_burst(latency: Incident) -> 
     assert [e.services[0] for e in found.episodes] == ["auth", "cart"]
     (auth,) = (h for h in found.hypotheses if h.service == "auth")
     cascade = sum(h.score for h in found.hypotheses if h.episode == 1)
-    # Each episode's share of the blame is its share of the summed evidence.
+    # Each episode's share of the blame is its share of the summed strength.
     assert auth.episode == 0 and auth.score == pytest.approx(1 - cascade) and auth.score < 0.1
     assert found.rank_of("payments-db") == 1 and auth.victims == () and auth.starved == ()
 
@@ -81,3 +81,15 @@ def test_a_given_span_tree_gives_the_same_answer(latency: Incident) -> None:
     assert (given.hypotheses, given.episodes) == (built.hypotheses, built.episodes)
     assert given.graph.edges == built.graph.edges
     assert detect(latency, tree=tree) == detection
+
+
+def test_a_brief_burst_at_a_callee_explains_only_its_own_few_seconds(tmp_path: Path) -> None:
+    slow = incident(tmp_path, Fault("latency", "frontend", at=150.3))
+    detection = detect(slow)
+    start = slow.meta.start_ns
+    # 4 s of errors at auth, frontend's callee, in the middle of frontend's 210 s slowdown.
+    burst = Anomaly("auth", "error_rate", "up", start + 200 * S, start + 204 * S, S, 0.0, 0.02,
+                    6.0, 7.9)  # fmt: skip
+    found = localize(slow, replace(detection, anomalies=(*detection.anomalies, burst)))
+    assert [h.service for h in found.hypotheses] == ["frontend", "auth"]
+    assert found.hypotheses[0].score > 0.9

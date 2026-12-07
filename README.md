@@ -9,14 +9,15 @@ no API key, benchmarked on a built-in fault simulator.
 ![Python](https://img.shields.io/badge/python-3.12%2B-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
-> **Status: pre-alpha. Steps 1-4c of the roadmap are done: project skeleton, CI, a
+> **Status: pre-alpha. Steps 1-4d of the roadmap are done: project skeleton, CI, a
 > fault-injection simulator that produces labelled incidents (with realism knobs: clock skew,
 > parallel calls, untraced services, queueing), `tracehound.load()`, which reads and validates an
 > incident folder, anomaly detection with onset times (in metrics, and in each service's self
 > time from traces), the service call graph with where each failure began, and root-cause
-> ranking with evidence. Detection and ranking are measured on held-out incidents, with and
-> without realism. With every realism knob on, ranking meets the spec's targets on point
-> estimates but not yet with 95% confidence; Step 4d hardens it.**
+> ranking with evidence, hardened against skewed clocks, untraced services, queueing and
+> unrelated transients. Detection and ranking are measured on held-out incidents, with and
+> without realism. With every realism knob on, ranking meets all three of the spec's accuracy
+> targets with 95% confidence.**
 > Tracehound is being built in small, tested, separately-committed steps. Anything marked
 > *planned* below does not work yet. The [Roadmap](#roadmap) shows exactly what exists today.
 
@@ -96,7 +97,7 @@ incident folder --> 1 Ingest --> 2 Detect --> 3 Correlate --> 4 Localize --> 5 R
 | 1 Ingest | Reads and validates metrics and trace spans into typed, columnar data | stdlib `csv`/`json` + numpy |
 | 2 Detect | Compares each signal with its own baseline and finds the stretch of time in which it moved away from normal: **when** it began, when it ended, how far it moved. Signals are the metrics plus each service's self time from traces | robust baseline (median/MAD) or rank-based normal scores + scan statistic + minimum effect size ([details](#how-detect-finds-an-anomaly-and-its-onset)) |
 | 3 Correlate | Groups anomalies whose active periods overlap into episodes: a fault and its victims stay together, an unrelated burst does not | interval overlap (sweep line) |
-| 4 Localize | Builds the service graph from traces, ranks each episode's suspects, and lists the evidence: victims explained, traffic starved, failed requests that began there | span tree + networkx + personalized PageRank ([details](#how-a-root-cause-is-ranked)) |
+| 4 Localize | Builds the service graph from traces, ranks each episode's suspects, and lists the evidence: victims explained, traffic starved, failed requests that began there | span tree + networkx + a blame walk that generalizes personalized PageRank ([details](#how-a-root-cause-is-ranked)) |
 | 5 Report | Emits ranked hypotheses with evidence | deterministic JSON + text renderer |
 
 ### How a root cause is ranked
@@ -106,23 +107,36 @@ incident folder --> 1 Ingest --> 2 Detect --> 3 Correlate --> 4 Localize --> 5 R
    cause stays anomalous while its callers degrade, even when a slow leak takes minutes to reach
    them. An unrelated burst before or after becomes an episode of its own.
 2. **Build the call graph** from traces: a span whose parent belongs to another service is one
-   call, `caller -> callee`.
+   call, `caller -> callee`. A service that reports metrics but no spans (*untraced*) still
+   gets edges: its callees are the spans that name a parent that was never recorded, and since
+   its callers cannot be recovered, every traced service that it does not itself call (directly
+   or through others) may be one ([details](#untraced-services)).
 3. **Pick the suspects.** Every service with an anomaly in the episode is a suspect, except for
    a traffic drop: a service whose callers stopped calling it (for example, after failing early)
-   is *starved*, not broken. A suspect's strength is the evidence of its strongest anomaly.
+   is *starved*, not broken. A suspect's **strength** is the evidence of its strongest anomaly x
+   the square root of how many seconds it was anomalous. Evidence says how *sure* Detect is;
+   for a short shift it grows like size x the square root of length, so this product grows like
+   size x duration, which says how *much* went wrong. A 5 s burst of failures no longer
+   outweighs a slowdown that lasts minutes.
 4. **Walk the blame.** Faults travel from callee to caller, so blame travels from caller to
-   callee. A personalized PageRank walker starts at a suspect (chosen in proportion to strength),
-   keeps stepping to an anomalous callee (again in proportion to strength), stays where no
-   anomalous callee is left, and restarts with probability 0.15 per step. A suspect's share of
-   the walker's time is its share of the episode's blame. Blame therefore collects where a
-   chain of anomalous callers ends, at the service that explains the others.
-5. **Score and rank.** `score` = the episode's share of all the evidence x the service's share
+   callee. A walker starts at a suspect (chosen in proportion to strength) and asks whether its
+   anomalous callees explain it. They explain only the time they were anomalous too, so it moves
+   on with probability 0.85 x the share of the suspect's anomalous time they cover (to one of
+   them, in proportion to strength x overlap), and otherwise stops and blames the suspect. Its
+   stopping places, over all starts, are the episode's shares of blame. Blame therefore collects
+   where a chain of anomalous callers ends, at the service that explains the others, while a
+   callee that was anomalous for 4 s of its caller's 200 s explains only those 4 s. When
+   callees cover their callers completely, this is exactly a personalized PageRank with restart
+   probability 0.15.
+5. **Score and rank.** `score` = the episode's share of all the strength x the service's share
    within its episode. Scores sum to 1 over all hypotheses. A score is a share of blame, not a
    probability.
 6. **Show the evidence.** Each hypothesis lists its own anomalies, its *victims* (anomalous
    callers it explains through a chain of anomalous callers), the services it *starved*, and how
    many failed requests in the recorded traces *began* in it (each failure followed from culprit
    to culprit, see [below](#signals-from-traces-self-time-and-where-failures-begin)).
+   `Localization.untraced` lists the services without spans and `untraced_edges` the edges
+   assumed for them.
 
 The walk's direction is what makes it work. On the chain `checkout -> cart -> payments-db` with
 all three anomalous, it gives payments-db 0.86, cart 0.09 and checkout 0.05. The same walk on the
@@ -137,34 +151,37 @@ same anomalies. Brackets are 95% Wilson intervals.
 
 | Ranker | Top-1, 1 s metrics | Top-3 | MRR | Top-1, 15 s metrics | MRR |
 |---|---|---|---|---|---|
-| **Blame walk** (shipped) | **159 / 160** [0.965, 0.999] | 160 / 160 | 0.997 | **160 / 160** [0.977, 1.00] | 1.000 |
+| **Blame walk** (shipped) | **160 / 160** [0.977, 1.00] | 160 / 160 | 1.000 | **160 / 160** [0.977, 1.00] | 1.000 |
 | Earliest onset first (baseline) | 138 / 160 [0.80, 0.91] | 160 / 160 | 0.925 | 139 / 160 [0.81, 0.91] | 0.921 |
-| Same walk, reversed graph (baseline) | 47 / 160 [0.23, 0.37] | 140 / 160 | 0.564 | 51 / 160 [0.25, 0.39] | 0.591 |
-| Blame walk, metrics only (`--metrics-only`) | 138 / 160 [0.80, 0.91] | 139 / 160 | 0.866 | 139 / 160 [0.81, 0.91] | 0.869 |
+| Same walk, reversed graph (baseline) | 47 / 160 [0.23, 0.37] | 145 / 160 | 0.571 | 51 / 160 [0.25, 0.39] | 0.601 |
+| Blame walk, metrics only (`--metrics-only`) | 139 / 160 [0.81, 0.91] | 139 / 160 | 0.869 | 139 / 160 [0.81, 0.91] | 0.869 |
 
 What these numbers say, and their limits:
 - **Direction is what matters.** The same walk on the reversed graph puts another service first
   in 113 of 160 incidents. Timing alone (earliest onset first) gets 138: on dev seeds the cause
   and its earliest anomalous caller began within 1 s of each other in 62 of 107 incidents, and a
   slow build-up can be dated after its victims.
-- **The one miss is an unrelated anomaly.** A saturation fault in frontend (the service every
+- **The one miss of Step 4b is gone.** A saturation fault in frontend (the service every
   request enters) overlapped a 4 s error burst in auth (0.00 -> 0.02, evidence 7.9: the same kind
   of chance burst that flags 2 of 100 healthy runs). auth is a callee of frontend, and the walk
-  hands all of a caller's blame to any anomalous callee, so auth took 0.87 of the blame. It was
-  not tuned away on test seeds. With queueing and transient faults switched on, the same
-  mechanism shows up on dev seeds too ([below](#how-much-realism-costs-accuracy-per-knob)), so
-  Step 4d fixes it there, choosing among the candidates on dev seeds.
+  then handed all of a caller's blame to any anomalous callee, so auth took 0.87 of the blame.
+  It was not tuned away on test seeds: the same mechanism showed up on dev seeds once queueing
+  and transient faults were switched on, and the fix (a callee explains only the time it was
+  anomalous too, step 4 above) was chosen there. A unit test rebuilds the case: frontend now
+  keeps 0.96 of the blame.
 - **With metrics only, the 21 misses are all regressions** that no metric shows (see Detect).
-  Every cause that Detect flagged was ranked first, apart from the miss above.
+  Every cause that Detect flagged was ranked first.
 - **Healthy runs:** 2 of 100 get a hypothesis at 1 s (the two error bursts Detect flags), 0 of 100
   at 15 s. Deciding that a lone weak burst is not an incident is the Explain report's job (Step 5).
 - **The score checks when, as well as who.** A hypothesis counts only if it blames the cause for
   an anomaly of its own fault: one active between one metric interval plus 5 s before the fault
   began and its end. Naming the right service for an unrelated burst at another time is a miss.
   On these clean runs the rule changes nothing (it matters once unrelated faults are added).
-- **Time:** the whole engine (span tree, detect and localize) takes 64 ms per incident of about
-  16,000 spans, or 40 ms per 10,000 spans, in one process (median of 30 dev incidents). Localize
-  itself takes 5.7 ms of that.
+- **Time:** the whole engine (span tree, detect and localize) takes 68 ms per incident of about
+  16,000 spans, or 42 ms per 10,000 spans, in one process (median of 30 dev incidents, best of 3
+  each, on a quiet machine). Localize itself takes 7 ms of that. Clock alignment
+  ([below](#clock-skew)) made the span tree about 8 ms slower: the Step 4c engine timed at 59 ms
+  in the same session.
 
 **Chosen by measurement on dev seeds, not by taste.** Each idea below was tried on the 160 dev
 incidents at 1 s and at 15 s. It was kept only if it helped, and dropped if it did nothing or
@@ -177,7 +194,30 @@ did harm:
 | Strength = evidence, log(evidence) or 1 for every suspect | Top-1 160 / 160 / 158 of 160 at 1 s; evidence gave the widest lead over the runner-up (median 0.87 of the blame, against 0.86 and 0.85) | evidence |
 | Keep blame at a service with a self-time anomaly (a self-loop) | no change | dropped: once callers queue (realism knob `queueing`), victims show self time too |
 | Weight edges by where the caller's failures began | no change | not used for ranking; reported as evidence |
-| Restart probability 0.5 to 0.01 (alpha 0.5 to 0.99) | no change | 0.15, PageRank's usual value |
+| Restart probability 0.5 to 0.01 (alpha 0.5 to 0.99) | no change; re-checked with Step 4d's walk in every realism setting: no change, except 1 more incident first with every knob on at alpha 0.5 | 0.15, PageRank's usual value |
+
+**Step 4d: the fixes for messy telemetry, also chosen on dev seeds.** These were measured with
+the [realism knobs](#realism-knobs) on, which is where the clean simulator's blind spots show.
+Each kept idea is shown as *dev Top-1 of 160 without it -> with it, everything else in place*.
+"Every knob" is the `all` setting. Rejected alternatives were measured at the stage where they
+were tried.
+
+| Idea | Dev result (blame walk Top-1 of 160) | Decision |
+|---|---|---|
+| Move children onto the parent's clock by the smallest offset that fits | skew 153 -> 160; every knob 144 -> 149. At 30 ms skew 142 -> 155, at 100 ms 140 -> 154 | kept |
+| ... by the centre of the offsets that fit, instead | skew 158 (smallest: 160): centring one callee can push it into the next | dropped |
+| A callee explains only the time it was anomalous too | queueing 148 -> 154, unrelated 153 -> 160, every knob 131 -> 149 | kept |
+| ... with each callee's periods widened by 5 s | queueing 151 against 153 without widening, every knob 126 against 127 | dropped |
+| The uncovered share stops the walker (blamed), instead of letting it stay and retry | every knob 148 -> 149, queueing 153 -> 154 | kept: with "stay", a callee covering 22% of its caller's anomaly took 0.53 of the blame against the caller's 0.35 |
+| Strength = evidence x sqrt(seconds anomalous) | unrelated 140 -> 160, every knob 137 -> 149 | kept |
+| ... x seconds, or x log(1 + seconds), or weighting whole episodes by duration | unrelated 160, 152, 155; every knob 142, 139, 138 (sqrt: 160 and 141 at that stage) | sqrt: as good as x seconds, and a gentler change |
+| Edges for untraced services: callees from orphans, callers = any traced service it does not itself call | untraced 142 -> 156, every knob 141 -> 149 | kept |
+| ... callers = the innermost recorded span that contains the orphan | parallel calls make other calls contain it too: every knob 145 against 148 | dropped |
+| ... callers = any traced service, its own callees included | untraced 144, every knob 135 (against 156 and 148): blame circles back | dropped |
+
+Together they change the cause's rank in no dev run on the clean simulator (1 s or 15 s) or
+with parallel calls alone; only the order of lower-ranked suspects moves, in 4 to 6 of 260 runs.
+They change how many healthy runs get a hypothesis in no setting.
 
 **Why these numbers are too good.** In the plain simulator clocks agree, calls run one after
 another, every service is traced and a slow callee never slows its caller's own work, so a fault
@@ -188,55 +228,74 @@ effects back on.
 
 Each [realism knob](#realism-knobs) adds one effect of real systems to the same 160 held-out
 incidents and 100 healthy runs; `all` adds every one. Metrics every 1 s, scored as above (the
-cause must be blamed for an anomaly of its own fault). Brackets are 95% Wilson intervals.
+cause must be blamed for an anomaly of its own fault). Brackets are 95% Wilson intervals. The
+"Step 4c" column is the same engine before Step 4d hardened it against these effects; every
+other column is today's engine.
 
-| Setting | What it adds | Blame walk Top-1 | Top-3 | MRR | Cause never flagged | Earliest onset, Top-1 | Reversed walk, Top-1 | Healthy runs with a hypothesis |
-|---|---|---|---|---|---|---|---|---|
-| clean | nothing | 159 [0.965, 0.999] | 160 | 0.997 | 0 | 138 | 47 | 2 / 100 |
-| skew | each service's clock off by a fixed amount, normal with sd 10 ms | 153 [0.91, 0.98] | 154 | 0.959 | 6 | 132 | 41 | 2 / 100 |
-| parallel | every service calls its dependencies at once | 159 [0.965, 0.999] | 160 | 0.997 | 0 | 140 | 50 | 4 / 100 |
-| untraced | one service (not the entry) emits no spans, only metrics | 144 [0.84, 0.94] | 157 | 0.935 | 3 | 134 | 52 | 2 / 100 |
-| queueing | worker pools; a request that would wait over 1 s is rejected | 151 [0.90, 0.97] | 157 | 0.963 | 3 | 131 | 42 | 7 / 100 |
-| unrelated | a 2-10 s error burst or slowdown in another service | 132 [0.76, 0.88] | 160 | 0.908 | 0 | 77 | 25 | 2 / 100 |
-| **all** | all of the above | **121 [0.68, 0.82]** | **149 [0.88, 0.96]** | **0.838** | 9 | 67 | 33 | 9 / 100 |
+| Setting | What it adds | Top-1, Step 4c | **Top-1 now** | Top-3 | MRR | Cause never flagged | Earliest onset, Top-1 | Reversed walk, Top-1 | Healthy runs with a hypothesis |
+|---|---|---|---|---|---|---|---|---|---|
+| clean | nothing | 159 | **160** [0.977, 1.00] | 160 | 1.000 | 0 | 138 | 47 | 2 / 100 |
+| skew | each service's clock off by a fixed amount, normal with sd 10 ms | 153 | **160** [0.977, 1.00] | 160 | 1.000 | 0 | 137 | 47 | 2 / 100 |
+| parallel | every service calls its dependencies at once | 159 | **160** [0.977, 1.00] | 160 | 1.000 | 0 | 140 | 53 | 4 / 100 |
+| untraced | one service (not the entry) emits no spans, only metrics | 144 | **157** [0.95, 0.99] | 157 | 0.981 | 3 | 134 | 44 | 2 / 100 |
+| queueing | worker pools; a request that would wait over 1 s is rejected | 151 | **157** [0.95, 0.99] | 157 | 0.981 | 3 | 131 | 44 | 7 / 100 |
+| unrelated | a 2-10 s error burst or slowdown in another service | 132 | **159** [0.965, 0.999] | 160 | 0.997 | 0 | 77 | 47 | 2 / 100 |
+| **all** | all of the above | 121 | **155 [0.93, 0.99]** | **156 [0.94, 0.99]** | **0.971** | 4 | 71 | 48 | 9 / 100 |
 
-With 15 s metrics and every knob on, the walk scores the same Top-1 (121 [0.68, 0.82]), Top-3
-150 and MRR 0.839, with no healthy run raising a hypothesis (0 / 100); on the plain simulator,
-160 / 160. **With metrics only** and every knob on, it scores 120 [0.68, 0.81], Top-3 142 and
-MRR 0.815. So in telemetry this messy, traces add 1 incident at Top-1 and 7 at Top-3, against 21
-at Top-1 on the plain simulator: clock skew and queue waits blunt the self-time signal that
-finds regressions.
+With 15 s metrics and every knob on, the walk scores the same Top-1 (155 [0.93, 0.99]), Top-3
+156 and MRR 0.971, with no healthy run raising a hypothesis (0 / 100); on the plain simulator,
+160 / 160. **With metrics only** and every knob on, it scores 142 [0.83, 0.93], Top-3 144 and
+MRR 0.894. So in messy telemetry traces now add 13 incidents at Top-1, against 1 before Step 4d
+(and 21 on the plain simulator).
 
-**What breaks, and why.** Each mechanism below was diagnosed on dev seeds; nothing was tuned on
-the test seeds above.
-- **Clock skew hides regressions in services that call others.** Self time is a span's duration
-  minus its children's. With clocks apart, a child seems to start before or end after its
-  parent, the part outside is clipped, and the parent's self time is padded by the offset. In
-  one dev run, cart's normal self time went from 6.0 to 33.9 ms, so a 30% slowdown of its own
-  work read as +3%, below the 10% minimum effect. Dev Top-1 by skew: 160 (1 ms), 156 (3 ms),
-  153 (10 ms), 142 (30 ms), 140 (100 ms) of 160. Every loss is a regression in cart, checkout
-  or frontend that Detect never flags; other fault kinds are unaffected.
-- **An untraced cause has no edges.** Its callers have no anomalous callee left to hand the
-  blame to, so a victim keeps it. In the README incident with payments-db untraced, cart takes
-  0.44 of the blame and payments-db 0.22. On the test seeds, 3 of 16 untraced causes are ranked
-  first, against 141 of 144 traced ones.
-- **A transient elsewhere can outrank a subtle incident.** A 2-10 s burst forms its own
-  episode, and an episode's share of the blame is its share of the evidence. A +30% slowdown
-  yields less evidence than a burst of failing requests, so only 28 of 46 regressions stay
-  first on the test seeds. The cause is still in the top 3 in all 160.
-- **Queueing adds noise and a new kind of victim.** Waits sit inside spans, so self time grows
-  a long tail (cart's 90th percentile 8.3 -> 22.6 ms on dev) that hides some regressions.
-  Overloaded callers reject requests themselves, which moves where failures begin. And a
-  starved callee can show a brief, weak latency rise from a handful of requests that takes its
-  caller's blame, because the walk hands all of a caller's blame to any anomalous callee.
-- **Parallel calls cost nothing**: self time already counts overlapping children once.
+**What broke, and what Step 4d changed.** Each mechanism was diagnosed on dev seeds and each fix
+chosen there ([the dev numbers](#how-a-root-cause-is-ranked)); the test seeds above were run once,
+on the final code.
+- **Clock skew hid regressions in services that call others.** A child that seemed to stick out
+  of its parent was clipped, padding the parent's self time (cart: 6.0 -> 33.9 ms in one dev
+  run, so a 30% slowdown read as +3%). Children are now compared on the parent's clock
+  ([clock skew](#clock-skew)): skew 153 -> 160, and with 30 or 100 ms of skew on dev seeds,
+  142 -> 155 and 140 -> 154.
+- **An untraced cause had no edges,** so a victim calling it kept the blame. Callees now come from
+  orphan spans and callers from every traced service it does not itself call
+  ([untraced services](#untraced-services)): untraced causes ranked first went from 3 of 16 to
+  15 of 16 (traced: 142 of 144).
+- **A transient elsewhere outranked a subtle incident,** because an episode's share of the blame
+  was its share of the evidence, and a burst of failures is surer than a +30% slowdown. Strength
+  now also counts how long a suspect was anomalous: regressions ranked first under `unrelated`
+  went from 28 of 46 to 45 of 46.
+- **A brief anomaly in a callee took a lasting caller's blame,** for example a starved callee's
+  latency rising for 6 s from a handful of requests under queueing. A callee now explains only
+  the time it was anomalous too: queueing 151 -> 157.
+- **Parallel calls cost nothing**, before or after: self time counts overlapping children once.
 
-**Against the spec's targets, with every knob on:** Top-1 0.756 [0.68, 0.82] (target 0.75), Top-3
-0.931 [0.88, 0.96] (target 0.90), MRR 0.838 (target 0.80). The point estimates meet all three,
-but the Top-1 and Top-3 intervals reach below their targets, so by this README's rule they are
-**not passed yet**. Both baselines are far behind (earliest onset 67, reversed walk 33 of 160).
-Step 4d hardens the engine against each mechanism above, choosing every fix on dev seeds, and
-re-measures this table.
+**What still breaks.** Every miss left in the `all` row is a regression of +30% in a service's
+own work (cart, checkout or frontend): 4 that Detect never flags and 1 ranked third.
+- **Queue waits hide small regressions.** Waits sit inside spans and widen the spread of self
+  time. In one dev run cart's median self time still rose 29%, but the mean normal score after
+  the fault was 0.56 against 0.98 without queueing, so the evidence stayed under the threshold.
+  That is a Detect limit, not a ranking one.
+- **Untraced services blur regressions.** An untraced service's own regression shows only in
+  metrics, and an untraced callee's time sits inside its caller's self time, where a small
+  regression in the caller can drown.
+- **Larger skew in a service that calls several others in turn.** Each callee's offset is
+  estimated on its own, so checkout's calls can still overlap: at 30 and 100 ms of skew on dev
+  seeds, all 5 and 6 remaining misses are checkout regressions.
+- **Healthy runs get more hypotheses under queueing** (at 1 s, 7 of 100 with queueing and 9 with
+  every knob on; with every knob on at 15 s, none). On dev seeds each is a short (0.6 to 16 s)
+  burst just over the threshold (evidence 7.0 to 8.1), mostly in p95 or p99 latency. It is not
+  autocorrelation (lag-1 autocorrelation is about 0) but a heavier upper tail: with every knob on,
+  3.1% of healthy p95 points sit more than 3 sigma above normal, against 0.6% on the plain
+  simulator and 0.13% for Gaussian noise. The fix belongs in Detect, measured against Guard's
+  false-positive target (Step 6); whether a lone weak episode is an incident at all is for the
+  Explain report (Step 5).
+
+**Against the spec's targets, with every knob on:** Top-1 0.969 [0.929, 0.987] (target 0.75),
+Top-3 0.975 [0.937, 0.990] (target 0.90), MRR 0.971 (target 0.80). Both intervals clear their
+targets and the MRR is well above its own, so by this README's rule all three are **passed**. Both baselines are far behind
+(earliest onset 71, reversed walk 48 of 160). One caveat stays: the same author wrote the
+simulator, its knobs and the fixes, and the fixes were chosen on this simulator's dev seeds. These
+numbers show robustness to *these* effects; real incident data remains the harder test.
 
 ### How Detect finds an anomaly and its onset
 
@@ -335,7 +394,7 @@ span, in `tracehound.graph`:
 
 | Fact | Definition | Why it matters |
 |---|---|---|
-| **Self time** | the span's duration minus the time covered by its child spans (clipped to the span; parallel children counted once) | it rises only in the service that got slower, never in its callers |
+| **Self time** | the span's duration minus the time covered by its child spans (children moved onto the span's clock, see [clock skew](#clock-skew); clipped to the span; parallel children counted once) | it rises only in the service that got slower, never in its callers |
 | **Why it failed** | `CALLEE_ERROR` if a child span failed; else `CALLEE_TIMEOUT` if a child was still running when it ended (it gave up waiting); else `OWN` | a failure that began here vs. one passed up from a callee |
 | **Culprit** | for the first two, the child span responsible | which callee to follow |
 
@@ -360,6 +419,40 @@ a chance cluster of four errors among five spans passed the threshold in 1.1% of
 a 3% background error rate. Grouping errors 10 spans at a time still gave 0.5%. Traces instead say
 *where* errors began, which Localize reports as evidence. For example, in the latency fault
 below, 475 of cart's 478 failures were `CALLEE_TIMEOUT` with payments-db as the culprit.
+
+### Messy traces: clock skew and untraced services
+
+#### Clock skew
+
+Each service stamps its spans with its own host's clock. When clocks disagree, a child span seems
+to start before its parent or end after it, and self time clips the part outside, padding the
+parent's self time. In one dev run, cart's normal self time read 33.9 ms instead of 6.0 ms, which
+hid a 30% slowdown. For each pair of caller and callee services, every call bounds the callee's
+clock offset: a callee cannot start before its caller, and a caller that succeeded waited for
+its callee to finish (a caller that failed may have given up, so it sets no bound). If an offset
+of 0 fits every call, nothing moves. Otherwise children are compared with their parents after
+moving them by the smallest offset that fits (`SpanTree.clock_shift_ns`); if no single offset
+fits, the pair is left as recorded.
+
+On dev runs with clocks 10 or 30 ms apart, this gives back the exact self time of every span of
+cart, catalog and payments, which each call one other service. A service that calls several
+others in turn keeps part of the error, because each callee's offset is estimated on its own:
+checkout's median self-time error fell from 11.6 ms to 2.4 ms at 10 ms, not to 0.
+
+#### Untraced services
+
+A service that reports metrics but no spans has no edges in a call graph built from traces, so
+the walk could never reach it, and its callers, whose spans now include its time, kept the
+blame. Its **callees** are known: spans that name a parent span that was never recorded
+(*orphans*; at least 10, because a trace cut at the start of the recording leaves a few). Its
+**callers** are not. Timing cannot place them, because with parallel calls other calls of the
+same request overlap it. Metrics cannot either: on dev seeds a true caller's self time
+correlated with the untraced service's latency (median rank correlation 0.15) no better than
+unrelated services' did (95th percentile 0.16 to 0.21). So every traced service that it does
+not itself call (directly or through others) may be a caller, and the walk follows such an edge
+only for the time both were anomalous. Leaving its own callees out matters: letting them "call"
+it let blame circle back from them, and with every realism knob on, dev Top-1 fell from 148 to
+135 of 160.
 
 
 > **Vocabulary.** Tracehound uses *caller*, *callee*, *victim* and *root cause*. It avoids
@@ -640,9 +733,9 @@ for rank, h in enumerate(found.hypotheses[:3], 1):
         f"#{rank} {h.service:11s} score {h.score:.2f}  victims {len(h.victims)}  "
         f"failed requests begun here {h.failures_began_here}/{h.failed_requests}"
     )
-# #1 payments-db score 0.81  victims 4  failed requests begun here 73/512
-# #2 checkout    score 0.05  victims 1  failed requests begun here 0/512
-# #3 payments    score 0.05  victims 2  failed requests begun here 75/512
+# #1 payments-db score 0.80  victims 4  failed requests begun here 73/512
+# #2 payments    score 0.06  victims 2  failed requests begun here 75/512
+# #3 checkout    score 0.05  victims 1  failed requests begun here 0/512
 ```
 
 The ranking holds, but the failure-origin evidence gets muddier. cart has only 2 workers, and
@@ -781,20 +874,21 @@ Every metric is computed on simulated incidents where the true cause is known. N
 
 | Mode | Metric | Target (v0) | Current |
 |---|---|---|---|
-| Explain | Top-1 accuracy (true cause ranked #1) | >= 0.75 | 0.756 [0.68, 0.82]: not passed yet * |
-| Explain | Top-3 accuracy | >= 0.90 | 0.931 [0.88, 0.96]: not passed yet * |
-| Explain | Mean reciprocal rank | >= 0.80 | 0.838 * |
+| Explain | Top-1 accuracy (true cause ranked #1) | >= 0.75 | 0.969 [0.93, 0.99]: passed * |
+| Explain | Top-3 accuracy | >= 0.90 | 0.975 [0.94, 0.99]: passed * |
+| Explain | Mean reciprocal rank | >= 0.80 | 0.971: passed * |
 | Guard | Regression recall | >= 0.90 | not measured yet |
 | Guard | False-positive rate on clean runs | <= 0.05 | not measured yet |
-| Engine | Time to localize one incident | report only | 40 ms per 10,000 spans (64 ms per incident) |
+| Engine | Time to localize one incident | report only | 42 ms per 10,000 spans (68 ms per incident) |
 
 \* Held-out seeds, 160 incidents, 1 s metrics, with **every realism knob on**: clock skew,
 parallel calls, an untraced service, queueing and a transient unrelated fault
 ([accuracy per knob](#how-much-realism-costs-accuracy-per-knob)). On the plain simulator the
-same engine scores 0.994, 1.000 and 0.997, which says more about the simulator than the engine.
-A target counts as passed only when its interval supports it (see below): the point estimates
-meet all three targets, the intervals of Top-1 and Top-3 do not yet. Stage results so far:
-**Detect** and **Localize**, on held-out seeds.
+same engine scores 1.000 on all three, which says more about the simulator than the engine. A
+target counts as passed only when its interval supports it (see below). Before Step 4d hardened
+the engine, the same incidents gave 0.756 [0.68, 0.82], 0.931 [0.88, 0.96] and 0.838: point
+estimates over the targets, intervals not. Stage results so far: **Detect** and **Localize**, on
+held-out seeds.
 
 The protocol keeps these numbers honest:
 
@@ -888,10 +982,13 @@ tracehound/
 │   ├── graph/           how requests flowed (used by Detect and Localize)
 │   │   ├── tree.py        span_tree(): parents, self time, why each span failed, culprit;
 │   │   │                  failure_roots(): the span where each failure began
+│   │   ├── clocks.py      clock_shifts(): each callee's clock offset from its caller's
 │   │   └── calls.py       call_graph(): caller -> callee edges with call counts
 │   ├── localize/        stage 4: rank root causes
-│   │   ├── localizer.py   localize(), Hypothesis, Localization
-│   │   ├── walk.py        blame_walk(): personalized PageRank, caller -> callee
+│   │   ├── localizer.py   localize(), Hypothesis, Localization; strengths(), active_periods()
+│   │   ├── walk.py        blame_walk(): caller -> callee, only for the time both were anomalous
+│   │   ├── hidden.py      untraced services: the edges assumed to and from them
+│   │   ├── periods.py     periods of time: merge, length, overlap
 │   │   └── explains.py    victims, starved services, failed requests by origin
 │   ├── report/          stage 5: JSON + text renderers
 │   ├── sim/             fault-injection simulator (ground-truth incidents)
@@ -930,8 +1027,8 @@ Each step is built, tested and pushed on its own.
 | 4a | Graph + trace signals | Call graph recovered exactly; self time detected with no extra false alarms; failure origin traced | ✅ done |
 | 4b | Correlate + Localize | Top-1/Top-3/MRR with intervals on held-out seeds; baselines and ablations on dev seeds | ✅ done |
 | 4c | Simulator realism | Clock skew, parallel calls, untraced services, caller queueing, unrelated anomalies; accuracy per knob | ✅ done |
-| 4d | Engine hardening | Fixes chosen on dev seeds for skew, transients, untraced causes and queueing; accuracy per knob re-measured on held-out seeds | ⏳ next |
-| 5 | Explain report | Golden-file tests; identical bytes across processes | planned |
+| 4d | Engine hardening | Fixes chosen on dev seeds for skew, transients, untraced causes and queueing; accuracy per knob re-measured on held-out seeds | ✅ done |
+| 5 | Explain report | Golden-file tests; identical bytes across processes | ⏳ next |
 | 6 | Guard | Recall >= 0.90 and FPR <= 0.05 on held-out seeds | planned |
 | 7 | Benchmark + scoreboard | `results.json` generates this README's numbers | planned |
 | v1 | Watch mode | Lead time reported alongside false-alarm rate | later |

@@ -1,11 +1,20 @@
 """The localization scorer and its baseline rankers, on small fast runs."""
 
 import json
+from dataclasses import replace
+from pathlib import Path
 
 import pytest
 
+from tracehound import load
+from tracehound.bench.baselines import by_reversed_walk
 from tracehound.bench.localization import Outcome, Setup, main, ranking_quality, run_all, summarize
 from tracehound.bench.scenarios import make_scenarios
+from tracehound.detect import Anomaly, detect
+from tracehound.graph import span_tree
+from tracehound.sim import Fault, System
+
+S = 1_000_000_000
 
 
 def test_ranking_quality_counts_ranks_and_absent_causes() -> None:
@@ -71,3 +80,19 @@ def test_summarize_splits_by_whether_the_cause_was_traced() -> None:
     assert isinstance(by, dict)
     assert (by["cause traced"], by["cause untraced"]) == ("1/1", "1/2")
     assert "cause untraced" not in summarize([outcome(1, True)])["walk_top1_by"]  # type: ignore[operator]
+
+
+def test_the_reversed_baseline_walks_with_the_same_time_coverage(tmp_path: Path) -> None:
+    run = System.example("shop").run(duration="6m", rps=50, seed=21,
+                                     faults=[Fault("latency", "auth", at=150.3)])  # fmt: skip
+    incident = load(run.save(tmp_path))
+    detection = detect(incident)
+    start = incident.meta.start_ns
+    # Reversed, the walk goes from auth (slow for 210 s) to its caller frontend. Replace
+    # frontend's anomalies with a 4 s blip: it can take only 4 s worth of auth's blame.
+    blip = Anomaly("frontend", "latency_p95_ms", "up", start + 200 * S, start + 204 * S, S,
+                   50.0, 80.0, 6.0, 7.9)  # fmt: skip
+    kept = tuple(a for a in detection.anomalies if a.service != "frontend")
+    ranked = by_reversed_walk(incident, replace(detection, anomalies=(*kept, blip)),
+                              span_tree(incident.spans))  # fmt: skip
+    assert [service for service, _ in ranked] == ["auth", "frontend"]

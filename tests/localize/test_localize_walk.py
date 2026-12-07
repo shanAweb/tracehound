@@ -63,3 +63,44 @@ def test_bad_inputs_are_rejected_and_nothing_anomalous_gives_nothing() -> None:
         blame_walk(CHAIN, ALL_ANOMALOUS, alpha=1.0)
     with pytest.raises(ValueError, match="positive"):
         blame_walk(CHAIN, {"cart": 0.0})
+
+
+WHOLE = ((0, 100),)
+
+
+def test_a_callee_explains_only_the_time_it_was_anomalous_too() -> None:
+    edges = [("frontend", "auth")]
+    strength = {"frontend": 1.0, "auth": 1.0}
+    lasting = blame_walk(edges, strength, {"frontend": WHOLE, "auth": WHOLE})
+    brief = blame_walk(edges, strength, {"frontend": WHOLE, "auth": ((40, 50),)})
+    elsewhere = blame_walk(edges, strength, {"frontend": WHOLE, "auth": ((200, 300),)})
+    assert lasting["auth"] > 0.9  # auth was anomalous all along: it explains frontend
+    # auth covers 10% of frontend's anomaly, so frontend passes on only 0.85 x 10% of its own
+    # share: auth keeps its own half plus 0.5 x 0.085.
+    assert brief["auth"] == pytest.approx(0.5 + 0.5 * 0.085)
+    assert elsewhere == pytest.approx({"frontend": 0.5, "auth": 0.5})  # no overlap, no edge
+
+
+def test_full_coverage_is_the_same_as_giving_no_periods() -> None:
+    periods = dict.fromkeys(ALL_ANOMALOUS, WHOLE)
+    assert blame_walk(CHAIN, ALL_ANOMALOUS, periods) == pytest.approx(
+        blame_walk(CHAIN, ALL_ANOMALOUS)
+    )
+
+
+def test_two_callees_split_what_they_cover_by_strength_x_overlap() -> None:
+    edges = [("frontend", "auth"), ("frontend", "catalog")]
+    periods = {"frontend": WHOLE, "auth": ((0, 50),), "catalog": ((50, 100),)}
+    shares = blame_walk(edges, {"frontend": 1.0, "auth": 1.0, "catalog": 3.0}, periods)
+    # Together they cover all of frontend's time; catalog's half weighs three times as much.
+    passed_on = {s: shares[s] - share for s, share in (("auth", 0.2), ("catalog", 0.6))}
+    assert passed_on["catalog"] == pytest.approx(3 * passed_on["auth"])
+    assert shares["frontend"] == pytest.approx(0.2 * (1 - 0.85))
+
+
+def test_of_two_equally_strong_callees_the_one_covering_more_takes_more() -> None:
+    edges = [("frontend", "auth"), ("frontend", "catalog")]
+    periods = {"frontend": WHOLE, "auth": ((0, 20),), "catalog": ((20, 100),)}
+    shares = blame_walk(edges, {"frontend": 1.0, "auth": 1.0, "catalog": 1.0}, periods)
+    passed_on = {s: shares[s] - 1 / 3 for s in ("auth", "catalog")}
+    assert passed_on["catalog"] == pytest.approx(4 * passed_on["auth"])  # 80% against 20%

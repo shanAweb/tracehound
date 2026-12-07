@@ -1,12 +1,16 @@
 """``localize``: rank the services most likely to have caused each episode, with evidence."""
 
+import math
 from dataclasses import dataclass
 
+from tracehound._format import NS_PER_S
 from tracehound.correlate import Episode, correlate
 from tracehound.detect import Anomaly, Detection
 from tracehound.graph import CallGraph, SpanTree, call_graph, span_tree
 from tracehound.ingest import Incident
 from tracehound.localize.explains import failures_by_origin, is_starvation, starved, victims
+from tracehound.localize.hidden import untraced, untraced_edges
+from tracehound.localize.periods import Periods, length, merge
 from tracehound.localize.walk import ALPHA, blame_walk
 
 
@@ -34,11 +38,17 @@ class Hypothesis:
 
 @dataclass(frozen=True)
 class Localization:
-    """Hypotheses, best first, for the ``episodes`` found by Correlate, and the call graph."""
+    """Hypotheses, best first, for the ``episodes`` found by Correlate, and the call graph.
+
+    ``untraced`` services report metrics but no spans; ``untraced_edges`` are the calls to and
+    from them that the blame walk assumed (``localize.hidden``), on top of ``graph``'s.
+    """
 
     hypotheses: tuple[Hypothesis, ...]
     episodes: tuple[Episode, ...]
     graph: CallGraph
+    untraced: tuple[str, ...] = ()
+    untraced_edges: tuple[tuple[str, str], ...] = ()
 
     def rank_of(self, service: str) -> int | None:
         """1-based rank of the first hypothesis naming ``service``, or None if none does."""
@@ -51,14 +61,16 @@ def localize(
 ) -> Localization:
     """Group the anomalies into episodes and rank each episode's suspects by the blame walk.
 
-    Every service with an anomaly other than a traffic drop is a suspect. Its strength is the
-    evidence of its strongest anomaly. An episode's share of the total blame is its share of
-    the summed strength, so a large cascade outranks a small unrelated burst. ``tree`` is
+    Every service with an anomaly other than a traffic drop is a suspect, as strong as
+    ``strengths`` says. An episode's share of the total blame is its share of the summed
+    strength, so a large or lasting cascade outranks a small, brief burst. ``tree`` is
     ``span_tree(incident.spans)``; pass it if you already have it.
     """
     tree = span_tree(incident.spans) if tree is None else tree
     graph = call_graph(incident.spans, tree)
-    edges = [(caller, callee) for caller, callee, _ in graph.edges]
+    recorded = [(caller, callee) for caller, callee, _ in graph.edges]
+    assumed = untraced_edges(incident, tree, recorded)
+    edges = recorded + list(assumed)
     failures = failures_by_origin(incident.spans, tree)
     episodes = correlate(detection.anomalies)
     suspects = [strengths(e) for e in episodes]
@@ -70,7 +82,8 @@ def localize(
         weight = sum(strength.values()) / total
         dropped = {a.service for a in episode.anomalies if is_starvation(a)}
         began = failures(episode)
-        for service, share in blame_walk(edges, strength, alpha).items():
+        shares = blame_walk(edges, strength, active_periods(episode), alpha)
+        for service, share in shares.items():
             own = tuple(a for a in episode.anomalies if a.service == service)
             hit = victims(graph, service, strength.keys())
             hypotheses.append(
@@ -87,14 +100,33 @@ def localize(
                 )
             )
     hypotheses.sort(key=lambda h: (-round(h.score, 12), h.onset_ns, h.service, h.episode))
-    return Localization(tuple(hypotheses), episodes, graph)
+    return Localization(tuple(hypotheses), episodes, graph, untraced(incident), assumed)
+
+
+def active_periods(episode: Episode) -> dict[str, Periods]:
+    """When each suspect was anomalous: the union of its anomalies' periods, traffic drops
+    excluded."""
+    spans: dict[str, list[tuple[int, int]]] = {}
+    for a in episode.anomalies:
+        if not is_starvation(a):
+            spans.setdefault(a.service, []).append((a.onset_ns, a.end_ns))
+    return {service: merge(found) for service, found in spans.items()}
 
 
 def strengths(episode: Episode) -> dict[str, float]:
     """The episode's suspects (services with an anomaly that is not a traffic drop), each with
-    its strength: the evidence of its strongest such anomaly."""
-    strength: dict[str, float] = {}
+    its strength: the evidence of its strongest such anomaly x the square root of how many
+    seconds it was anomalous.
+
+    Evidence says how sure Detect is that a signal moved. For a short shift it grows like the
+    size of the shift x the square root of its length, so multiplying by the square root of
+    the duration makes strength grow like size x duration: how much went wrong, not only how
+    surely. A burst of failures lasting 5 s then no longer outweighs a slowdown lasting minutes.
+    """
+    evidence: dict[str, float] = {}
     for a in episode.anomalies:
         if not is_starvation(a):
-            strength[a.service] = max(strength.get(a.service, 0.0), a.evidence)
-    return strength
+            evidence[a.service] = max(evidence.get(a.service, 0.0), a.evidence)
+    active = active_periods(episode)
+    seconds = {s: max(length(active[s]), 1) / NS_PER_S for s in evidence}  # at least 1 ns
+    return {s: e * math.sqrt(seconds[s]) for s, e in evidence.items()}
