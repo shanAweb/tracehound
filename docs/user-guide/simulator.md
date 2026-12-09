@@ -53,7 +53,10 @@ existed (checked on 8 reference runs).
 from tracehound.sim import Realism, System
 
 messy = Realism(
-    clock_skew_ms=10, parallel_calls=True, untraced=("auth",), queueing=True
+    clock_skew_ms=10,
+    parallel_calls=True,
+    untraced=("auth",),
+    queueing=True,
 )
 run = System.example("shop").run(duration="10m", rps=50, seed=7, realism=messy)
 # the settings and every service's clock offset are recorded in ground_truth.json

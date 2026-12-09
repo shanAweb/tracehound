@@ -229,11 +229,18 @@ from tracehound.localize import localize
 from tracehound.sim import Fault, Realism, System
 
 messy = Realism(
-    clock_skew_ms=10, parallel_calls=True, untraced=("auth",), queueing=True
+    clock_skew_ms=10,
+    parallel_calls=True,
+    untraced=("auth",),
+    queueing=True,
 )
 latency = Fault("latency", service="payments-db", at="+4m")
 run = System.example("shop").run(
-    duration="10m", rps=50, seed=7, faults=[latency], realism=messy
+    duration="10m",
+    rps=50,
+    seed=7,
+    faults=[latency],
+    realism=messy,
 )
 incident = th.load(run.save("incidents/payments_latency_messy/"))
 found = localize(incident, detect(incident))
