@@ -67,3 +67,14 @@ def test_explain_at_the_top_level_uses_the_measured_defaults() -> None:
 
     top, inner = inspect.signature(tracehound.explain), inspect.signature(explain)
     assert top.parameters["alpha"].default == inner.parameters["alpha"].default == ALPHA
+
+
+def test_the_source_archive_lists_what_it_may_contain() -> None:
+    # Hatchling only honours .gitignore: without an explicit list, files kept out of git by
+    # .git/info/exclude (local notes) would be published in the source archive.
+    import tomllib
+    from pathlib import Path
+
+    config = tomllib.loads((Path(__file__).parents[1] / "pyproject.toml").read_text())
+    listed = config["tool"]["hatch"]["build"]["targets"]["sdist"]["only-include"]
+    assert sorted(listed) == ["LICENSE", "README.md", "pyproject.toml", "src/tracehound", "tests"]

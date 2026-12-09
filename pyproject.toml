@@ -55,6 +55,11 @@ path = "src/tracehound/__init__.py"
 [tool.hatch.build.targets.wheel]
 packages = ["src/tracehound"]
 
+# The source archive lists what it may contain. Hatchling only honours .gitignore, so without
+# this list it would also ship local-only files kept out of git by .git/info/exclude.
+[tool.hatch.build.targets.sdist]
+only-include = ["src/tracehound", "tests", "README.md", "LICENSE", "pyproject.toml"]
+
 [tool.ruff]
 line-length = 100
 target-version = "py312"

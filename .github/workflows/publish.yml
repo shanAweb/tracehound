@@ -1,0 +1,71 @@
+name: Publish
+
+# Creating a GitHub release publishes the package to PyPI, with no token anywhere: PyPI trusts
+# this workflow (Trusted Publishing). The build is checked before anything is uploaded.
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: The release tag matches the package version
+        run: |
+          version=$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' src/tracehound/__init__.py)
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "release tag $GITHUB_REF_NAME does not match the package version v$version"
+            exit 1
+          fi
+
+      - name: Build the source archive and the wheel
+        run: |
+          python -m pip install --upgrade build twine
+          python -m build
+
+      - name: No local-only file is in either archive
+        run: |
+          if tar -tzf dist/*.tar.gz | grep -iE "engineering|\.pdf$"; then exit 1; fi
+          if unzip -l dist/*.whl | grep -iE "engineering|\.pdf$"; then exit 1; fi
+
+      - name: PyPI will accept the metadata and the README
+        run: twine check --strict dist/*
+
+      - name: The wheel installs on its own and the demo finds the planted cause
+        run: |
+          python -m venv /tmp/clean
+          /tmp/clean/bin/pip install dist/*.whl
+          cd /tmp && /tmp/clean/bin/tracehound demo
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/
+
+  publish:
+    name: Publish to PyPI
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/tracehound/
+    permissions:
+      id-token: write  # lets PyPI verify that this workflow is the one it trusts
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+
+      - uses: pypa/gh-action-pypi-publish@release/v1

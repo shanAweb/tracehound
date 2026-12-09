@@ -1169,7 +1169,16 @@ The protocol keeps these numbers honest:
 
 ## Installation
 
-Tracehound is not on PyPI yet (*planned:* `pip install tracehound`). To install from source:
+Tracehound is on PyPI as a **pre-release** (0.1.0a1). `--pre` asks pip for it explicitly:
+
+```bash
+python3.12 -m venv .venv
+source .venv/bin/activate
+pip install --pre tracehound
+tracehound demo   # simulate an incident, explain it, check against the planted cause (~3 s)
+```
+
+Or from source, for development:
 
 ```bash
 git clone https://github.com/shanAweb/tracehound.git
@@ -1177,7 +1186,6 @@ cd tracehound
 python3.12 -m venv .venv
 source .venv/bin/activate
 pip install -e .
-tracehound demo   # simulate an incident, explain it, check against the planted cause (~3 s)
 ```
 
 Requirements: Python **3.12+**. Core dependencies: `numpy`, `scipy`, `networkx`.
@@ -1220,6 +1228,12 @@ python -m tracehound.bench.guard --split test --workers 4 --realism all --baseli
 ```
 
 CI runs the same four checks on Python 3.12, 3.13 and 3.14, on Linux and macOS.
+
+**Releases** are published from GitHub: creating a GitHub release runs
+`.github/workflows/publish.yml`, which checks that the release tag matches the package version,
+builds the source archive and the wheel, checks that no local-only file is inside, runs
+`twine check`, installs the wheel in a clean environment and runs `tracehound demo`, and only then
+uploads to PyPI through Trusted Publishing (no API token is stored anywhere).
 
 **Code rules** (enforced by CI, not by convention):
 
