@@ -83,7 +83,8 @@ class Report:
         return render_text(self, top)
 
     def to_dict(self) -> dict[str, JsonValue]:
-        """Everything in the report as plain JSON values (see README, "The Explain report")."""
+        """Everything in the report as plain JSON values (documented in the docs: "The JSON
+        record" in the Explain guide)."""
         from tracehound.report.serialize import report_dict
 
         return report_dict(self)

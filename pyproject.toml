@@ -18,7 +18,7 @@ dependencies = [
 ]
 keywords = ["root-cause-analysis", "observability", "tracing", "sre", "anomaly-detection"]
 classifiers = [
-    "Development Status :: 2 - Pre-Alpha",
+    "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
@@ -38,6 +38,8 @@ pandas = ["pandas>=2.2"]
 
 [project.urls]
 Homepage = "https://github.com/shanAweb/tracehound"
+Documentation = "https://shanaweb.github.io/tracehound/"
+Changelog = "https://shanaweb.github.io/tracehound/changelog.html"
 Issues = "https://github.com/shanAweb/tracehound/issues"
 
 [dependency-groups]
@@ -47,6 +49,12 @@ dev = [
     "mypy>=1.13",
     "scipy-stubs>=1.15",
     "types-networkx>=3.5",
+]
+docs = [
+    "sphinx>=8.2",
+    "myst-parser>=4.0",
+    "pydata-sphinx-theme>=0.16",
+    "sphinx-copybutton>=0.5",
 ]
 
 [tool.hatch.version]

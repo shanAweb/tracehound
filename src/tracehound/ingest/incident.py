@@ -41,7 +41,7 @@ class Incident:
 
 
 def load(folder: str | Path) -> Incident:
-    """Read and validate an incident folder (format: see "Input format" in the README).
+    """Read and validate an incident folder (https://shanaweb.github.io/tracehound/guide/incident-format.html).
 
     Raises ``FileNotFoundError`` if ``folder`` is not a directory, and ``IncidentFormatError``,
     naming the file and line, for the first problem found inside it. Rows and spans may be in

@@ -1,6 +1,6 @@
 """Constants for the incident folder format, shared by every writer and reader.
 
-The format itself is specified in README.md ("Input format: the incident folder").
+The format itself is specified in the docs: https://shanaweb.github.io/tracehound/guide/incident-format.html
 Keeping names here means the simulator (writer) and ingest (reader) cannot drift apart.
 """
 

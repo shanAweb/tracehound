@@ -24,3 +24,6 @@ incidents_out/
 .DS_Store
 .idea/
 .vscode/
+
+# Documentation build output
+docs/_build/

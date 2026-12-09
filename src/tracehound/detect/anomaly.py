@@ -10,7 +10,8 @@ Source = Literal["metrics", "traces"]
 
 @dataclass(frozen=True)
 class DetectConfig:
-    """Detector settings. The defaults are justified in the README ("How Detect works").
+    """Detector settings. The defaults are justified in the docs ("How Detect finds an
+    anomaly", https://shanaweb.github.io/tracehound/concepts/detection.html).
 
     - ``baseline_fraction``: the first part of the recording, assumed mostly normal.
     - ``threshold``: minimum evidence. 7 keeps the false-alarm chance per signal below 0.1% on

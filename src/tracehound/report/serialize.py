@@ -1,7 +1,8 @@
 """The report as JSON: plain values, rounded numbers, sorted keys, one trailing newline.
 
-The layout is versioned (``FORMAT``, ``VERSION``) and documented in README.md, "The Explain
-report". Times appear twice: ISO 8601 UTC, and seconds since the recording began (``_s``).
+The layout is versioned (``FORMAT``, ``VERSION``) and documented in the docs:
+https://shanaweb.github.io/tracehound/guide/explain.html#the-json-record. Times appear twice:
+ISO 8601 UTC, and seconds since the recording began (``_s``).
 """
 
 import json

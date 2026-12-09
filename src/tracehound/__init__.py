@@ -3,7 +3,7 @@
 Reads recorded metrics and traces, finds what is drifting, and ranks the most likely
 root cause with evidence. Pure Python, no model download, no API key.
 
-The public API grows stage by stage (see the roadmap in README.md). Available now:
+Documentation: https://shanaweb.github.io/tracehound/. Available now:
 ``load(folder)`` reads and validates an incident folder into an ``Incident``,
 ``explain(incident)`` runs the whole pipeline and returns a ``Report``, and
 ``guard(candidate, baseline)`` says whether a load-test run is worse than its baseline runs.
@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from tracehound.regression import GuardResult
     from tracehound.report import Report
 
-__version__ = "0.1.0a1"
+__version__ = "0.1.0a2"
 
 __all__ = ["Incident", "IncidentFormatError", "__version__", "explain", "guard", "load"]
 
