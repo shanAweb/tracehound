@@ -10,16 +10,23 @@ Source = Literal["metrics", "traces"]
 
 @dataclass(frozen=True)
 class DetectConfig:
-    """Detector settings. The defaults are justified in the docs ("How Detect finds an
-    anomaly", https://shanaweb.github.io/tracehound/concepts/detection.html).
+    """Detector settings. Every default was chosen by measurement; see "How Detect finds an
+    anomaly" (https://shanaweb.github.io/tracehound/explanation/detection.html).
 
-    - ``baseline_fraction``: the first part of the recording, assumed mostly normal.
-    - ``threshold``: minimum evidence. 7 keeps the false-alarm chance per signal below 0.1% on
-      Gaussian noise, for any series length from 40 to 3,600 points.
-    - ``clip``: each point counts for at most this many noise units, so a single wild sample
-      cannot create an anomaly on its own.
-    - ``min_baseline_points``: fewer than this and the signal is skipped, not guessed at.
-    - ``trace_signals``: also check signals derived from traces (each service's self time).
+    Attributes
+    ----------
+    baseline_fraction : float, default 1/3
+        The first part of the recording, assumed mostly normal.
+    threshold : float, default 7
+        Minimum evidence. 7 keeps the false-alarm chance per signal below 0.1% on Gaussian
+        noise, for any series length from 40 to 3,600 points.
+    clip : float, default 4
+        Each point counts for at most this many noise units, so a single wild sample cannot
+        create an anomaly on its own.
+    min_baseline_points : int, default 10
+        Fewer than this and the signal is skipped, not guessed at.
+    trace_signals : bool, default True
+        Also check signals derived from traces (each service's self time).
     """
 
     baseline_fraction: float = 1 / 3

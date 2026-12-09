@@ -29,12 +29,43 @@ __all__ = ["Incident", "IncidentFormatError", "__version__", "explain", "guard",
 def explain(
     incident: Incident | str | Path, config: "DetectConfig | None" = None, *, alpha: float = 0.85
 ) -> "Report":
-    """Find the most likely root cause of ``incident`` (an ``Incident`` or a folder path).
+    """Find the most likely root cause of an incident, with the evidence for it.
 
-    Returns a ``tracehound.report.Report``: ``report.top(3)`` is the text summary and
-    ``report.to_json(path)`` the full record. The pipeline is imported on the first call, so
-    ``import tracehound`` stays fast. ``config`` and ``alpha`` (the blame walk's damping) are
-    passed to Detect and Localize.
+    Runs the whole pipeline: detect anomalies, group them into episodes, rank each episode's
+    suspects, and decide whether the recording shows an incident at all. The pipeline is
+    imported on the first call, so ``import tracehound`` stays fast.
+
+    Parameters
+    ----------
+    incident : Incident, str or Path
+        A loaded incident, or the path of an incident folder.
+    config : DetectConfig, optional
+        Detector settings; the measured defaults when omitted.
+    alpha : float, default 0.85
+        The blame walk's chance of moving on to a callee that explains the caller.
+
+    Returns
+    -------
+    Report
+        ``report.verdict``, ``report.causes`` (best first), ``report.top(k)`` for the text
+        summary and ``report.to_json(path)`` for everything.
+
+    Raises
+    ------
+    FileNotFoundError
+        If ``incident`` is a path that is not a folder.
+    IncidentFormatError
+        If the folder breaks the format; the message names the file and line.
+
+    See Also
+    --------
+    guard : compare a load test with baseline runs.
+
+    Examples
+    --------
+    >>> import tracehound as th
+    >>> report = th.explain("incidents/payments_latency/")  # doctest: +SKIP
+    >>> print(report.top(3))  # doctest: +SKIP
     """
     from tracehound.report import explain as run
 
@@ -47,12 +78,44 @@ def guard(
     *,
     alpha: float = 0.05,
 ) -> "GuardResult":
-    """Is ``candidate`` (a load-test run) measurably worse than the ``baseline`` runs?
+    """Tell whether a load test of new code is measurably worse than its baseline runs.
 
-    ``baseline`` is a folder of at least 3 run folders, or a list of runs. Returns a
-    ``tracehound.regression.GuardResult``: ``result.ok``, ``result.regressions``, and the services
-    to blame. A run no worse than its baseline fails with chance under ``alpha``. Imported on
-    the first call, like ``explain``.
+    Summarizes every run (one median per service and signal), compares the candidate with the
+    spread of the baseline runs, and ranks the services that got worse, the cause first.
+    Imported on the first call, like `explain`.
+
+    Parameters
+    ----------
+    candidate : Incident, str or Path
+        The load test of the new version: a loaded incident or an incident folder.
+    baseline : Incident, str, Path, or a sequence of them
+        At least 3 load tests of the current version: a folder whose subfolders are the runs,
+        or a list of runs.
+    alpha : float, default 0.05
+        The chance that a run no worse than its baseline fails any check.
+
+    Returns
+    -------
+    GuardResult
+        ``result.ok`` (no regression), ``result.regressions`` (the failed checks, cause first),
+        ``result.suspects``, ``result.to_text()`` and ``result.to_json(path)``.
+
+    Raises
+    ------
+    ValueError
+        If there are fewer than 3 baseline runs.
+    FileNotFoundError
+        If a folder does not exist.
+
+    See Also
+    --------
+    explain : find the root cause of an incident.
+
+    Examples
+    --------
+    >>> import tracehound as th
+    >>> result = th.guard("runs/pr_241/", "runs/main/")  # doctest: +SKIP
+    >>> assert result.ok, result.regressions  # doctest: +SKIP
     """
     from tracehound.regression import guard as run
 

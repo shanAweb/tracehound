@@ -1,4 +1,17 @@
-# Changelog
+# Release notes
+
+What changed in each release. What comes next is on the [roadmap](roadmap.md).
+
+## Unreleased
+
+- **Documentation reorganized** into getting started, user guide, reference, how it works and
+  release notes, in a light theme, with a landing page. Old addresses redirect to the new pages.
+- **New reference pages:** the Guard result JSON, every field of the Explain report JSON, every
+  setting with its default, and a glossary. **New:** a known-limitations page.
+- **API reference** split into pages, with NumPy-style docstrings for the public functions and
+  classes.
+- **Every example in the docs runs in CI**, and its printed output is checked.
+- No change to the engine, Explain or Guard: results are identical to 0.1.0a1.
 
 ## 0.1.0a2 (pre-release)
 
@@ -20,4 +33,10 @@ The first release on PyPI.
 - **`tracehound demo`**: simulates an incident, explains it, and checks the answer.
 - **The simulator** (`tracehound.sim`): an 8-service shop with planted faults and realism
   settings (clock skew, parallel calls, untraced services, queueing, unrelated glitches).
-- Measured on held-out simulated incidents: see [accuracy](accuracy/index.md).
+- Measured on held-out simulated incidents: see [accuracy](../explanation/accuracy.md).
+
+```{toctree}
+:hidden:
+
+roadmap
+```

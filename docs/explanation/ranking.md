@@ -73,7 +73,7 @@ What these numbers say, and their limits:
   Every cause that Detect flagged was ranked first.
 - **Healthy runs:** 2 of 100 get a hypothesis at 1 s (the two error bursts Detect flags), 0 of 100
   at 15 s. The Explain report calls such a lone, brief, borderline burst *weak evidence*, not an
-  incident ([verdict](../guide/explain.md#is-it-an-incident-at-all)).
+  incident ([verdict](verdict.md)).
 - **The score checks when, as well as who.** A hypothesis counts only if it blames the cause for
   an anomaly of its own fault: one active between one metric interval plus 5 s before the fault
   began and its end. Naming the right service for an unrelated burst at another time is a miss.
@@ -102,7 +102,7 @@ did harm:
 ## The fixes for messy telemetry
 
 These were also chosen on dev seeds. They were measured with
-the [realism knobs](../guide/simulator.md#realism-knobs) on, which is where the clean simulator's blind spots show.
+the [realism knobs](../user-guide/simulator.md#realism-knobs) on, which is where the clean simulator's blind spots show.
 Each kept idea is shown as *dev Top-1 of 160 without it -> with it, everything else in place*.
 "Every knob" is the `all` setting. Rejected alternatives were measured at the stage where they
 were tried.

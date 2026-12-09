@@ -39,18 +39,32 @@ incident folder so you can explain it again yourself.
 
 ## Explain an incident
 
-Record the incident's metrics and traces as an [incident folder](guide/incident-format.md), then:
+Record the incident's metrics and traces as an [incident folder](../reference/incident-format.md), then:
 
 ```python
 import tracehound as th
 
 report = th.explain("incidents/payments_latency/")
-print(report.top(3))  # the most likely causes, with their evidence
+print(report.top(1))  # the verdict and the most likely cause, with its evidence
 report.to_json("report.json")  # everything, as JSON
 ```
 
+```{code-block} text
+:caption: Output
+
+INCIDENT  incidents/payments_latency
+...
+VERDICT   incident: payments-db is the most likely root cause (score 0.81)
+...
+#1 payments-db  score 0.81  <- ROOT CAUSE
+   onset 00:03:59, earliest in episode | self time 40 -> 881 ms (+4 more)
+   explains 4 of 4 other anomalous services: cart, checkout, frontend, payments
+   479 of 486 failed requests began here
+(+4 more causes not shown; the JSON report lists every one)
+```
+
 or, from a shell, `tracehound explain incidents/payments_latency/`. See
-[the Explain report](guide/explain.md) for how to read it.
+[Explain an incident](../user-guide/explain.md) for how to read it.
 
 ## Guard a release
 
@@ -61,22 +75,32 @@ folder, then:
 import tracehound as th
 
 result = th.guard("runs/pr_241/", "runs/main/")  # main/ holds the baseline runs
-assert result.ok, result.regressions
+print(result.to_text())
 ```
 
-In CI, `tracehound guard runs/pr_241/ runs/main/` exits with status 1 on a regression. See
-[Guard a release](guide/guard.md).
+```{code-block} text
+:caption: Output
+
+GUARD     FAILED: 16 checks regressed in 5 services
+...
+MOST LIKELY CAUSE  payments-db (share 0.84)
+...
+```
+
+In a test, `assert result.ok, result.regressions` fails with the regressed checks; in CI,
+`tracehound guard runs/pr_241/ runs/main/` exits with status 1. See
+[Guard a release](../user-guide/guard.md).
 
 ## No data yet?
 
-The built-in [simulator](guide/simulator.md) produces incidents with known causes, in the same
+The built-in [simulator](../user-guide/simulator.md) produces incidents with known causes, in the same
 folder format, so you can try everything without a production system:
 
 ```python
 from tracehound.sim import Fault, System
 
-run = System.example("shop").run(
-    duration="10m", rps=50, seed=7, faults=[Fault("latency", service="payments-db", at="+4m")]
-)
+shop = System.example("shop")
+latency = Fault("latency", service="payments-db", at="+4m")
+run = shop.run(duration="10m", rps=50, seed=7, faults=[latency])
 run.save("incidents/payments_latency/")
 ```

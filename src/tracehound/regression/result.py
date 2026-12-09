@@ -20,7 +20,17 @@ VERSION = 1
 
 @dataclass(frozen=True)
 class Suspect:
-    """A service with at least one regressed check, and its share of the blame."""
+    """A service with at least one regressed check, and its share of the blame.
+
+    Attributes
+    ----------
+    service : str
+        The service.
+    share : float
+        Its share of the blame from the blame walk; the shares of all suspects sum to 1.
+    regressions : tuple of Check
+        Its regressed checks, biggest change first.
+    """
 
     service: str
     share: float
@@ -29,7 +39,24 @@ class Suspect:
 
 @dataclass(frozen=True)
 class GuardResult:
-    """The comparison of ``candidate`` with the ``baseline`` runs (their folders)."""
+    """Whether a load test of new code is worse than its baseline runs, and where.
+
+    Returned by `tracehound.guard`. Render it with `to_text` or `to_json`; the same input
+    always gives the same bytes.
+
+    Attributes
+    ----------
+    candidate : Path or None
+        The candidate run's folder (None for an incident built in memory).
+    baseline : tuple of Path or None
+        The baseline runs' folders.
+    alpha : float
+        The chance that a run no worse than its baseline fails any check.
+    checks : tuple of Check
+        Every check, by service and signal.
+    suspects : tuple of Suspect
+        Services with a regression, most likely cause first.
+    """
 
     candidate: Path | None
     baseline: tuple[Path | None, ...]
@@ -48,6 +75,7 @@ class GuardResult:
         return tuple(check for s in self.suspects for check in s.regressions)
 
     def to_text(self) -> str:
+        """The result as readable text: PASS or FAIL, then each suspect and its failed checks."""
         from tracehound.regression.text import render_text
 
         return render_text(self)
@@ -56,6 +84,7 @@ class GuardResult:
         return self.to_text()
 
     def to_dict(self) -> dict[str, JsonValue]:
+        """Everything in the result as plain JSON values (the Guard result JSON reference)."""
         return {
             "format": FORMAT,
             "version": VERSION,
@@ -78,7 +107,18 @@ class GuardResult:
         }
 
     def to_json(self, path: str | Path | None = None) -> str:
-        """The result as JSON text (sorted keys, rounded numbers). Also written to ``path``."""
+        """The result as JSON text: sorted keys, rounded numbers, a trailing newline.
+
+        Parameters
+        ----------
+        path : str or Path, optional
+            Also write the text to this file (UTF-8).
+
+        Returns
+        -------
+        str
+            The JSON text.
+        """
         text = json.dumps(self.to_dict(), sort_keys=True, indent=2, ensure_ascii=False) + "\n"
         if path is not None:
             Path(path).write_text(text, encoding="utf-8", newline="\n")

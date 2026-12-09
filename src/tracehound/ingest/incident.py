@@ -41,11 +41,36 @@ class Incident:
 
 
 def load(folder: str | Path) -> Incident:
-    """Read and validate an incident folder (https://shanaweb.github.io/tracehound/guide/incident-format.html).
+    """Read and validate an incident folder.
 
-    Raises ``FileNotFoundError`` if ``folder`` is not a directory, and ``IncidentFormatError``,
-    naming the file and line, for the first problem found inside it. Rows and spans may be in
-    any order: the result is sorted, so the same data always loads the same way.
+    Every file is checked against the format, and the first problem stops the load with a
+    message naming the file and line. Rows and spans may be in any order: the result is
+    sorted, so the same data always loads the same way.
+
+    Parameters
+    ----------
+    folder : str or Path
+        A folder with ``meta.json``, ``metrics.csv`` and ``traces.jsonl``, and optionally
+        ``ground_truth.json`` (format: https://shanaweb.github.io/tracehound/reference/incident-format.html).
+
+    Returns
+    -------
+    Incident
+        The metrics, spans and recording window, ready for `tracehound.explain`.
+
+    Raises
+    ------
+    FileNotFoundError
+        If ``folder`` is not a directory.
+    IncidentFormatError
+        For the first problem found inside it, naming the file and line.
+
+    Examples
+    --------
+    >>> import tracehound as th
+    >>> incident = th.load("incidents/payments_latency/")  # doctest: +SKIP
+    >>> incident.services  # doctest: +SKIP
+    ('auth', 'cart', 'catalog', 'catalog-db', 'checkout', 'frontend', 'payments', 'payments-db')
     """
     path = Path(folder)
     if not path.is_dir():

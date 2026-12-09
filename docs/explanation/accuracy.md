@@ -21,7 +21,7 @@ hardened against messy telemetry, the same incidents gave 0.756 [0.68, 0.82], 0.
 estimates over the targets, intervals not.
 
 \*\* Guard: 200 comparisons of a clean and of a regressed candidate with 3 baseline runs
-([details](../guide/guard.md#how-well-it-works)). Held-out test seeds on the plain simulator and for each realism
+([details](guard-statistics.md#how-well-it-works)). Held-out test seeds on the plain simulator and for each realism
 knob alone; the every-knob test run was stopped partway and is pending, so those figures are
 from dev seeds. Under clock skew alone recall is 0.91 [0.86, 0.94]: below the target by its
 interval, so **not passed** there.
@@ -35,6 +35,6 @@ The protocol keeps these numbers honest:
 - **Enough samples.** About 300 incidents and at least 100 clean runs. Showing a false-positive
   rate <= 0.05 at 95% confidence needs at least 59 clean runs with zero false alarms.
 - **Hard cases on purpose.** A clean simulator flatters any ranking, so the headline numbers
-  come with every [realism knob](../guide/simulator.md#realism-knobs) on: clock skew, parallel calls, an untraced
+  come with every [realism knob](../user-guide/simulator.md#realism-knobs) on: clock skew, parallel calls, an untraced
   service, queueing in callers and a transient unrelated fault. Accuracy is also reported for
   each knob on its own ([table](realism.md)).

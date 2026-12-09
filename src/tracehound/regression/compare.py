@@ -36,10 +36,27 @@ MIN_CHANGE: dict[str, tuple[str, float]] = {
 class Check:
     """One signal of one service: the baseline runs' values, the candidate's, and the verdict.
 
-    ``change`` is relative (``+0.3`` = 30% worse) or absolute (``+0.01`` = one percentage point),
-    as ``MIN_CHANGE`` says for the signal; positive is worse. ``p`` is one-sided (worse only)
-    and ``p_holm`` is corrected for the number of checks. ``regressed`` = significant and
-    material.
+    Attributes
+    ----------
+    service, signal : str
+        What was compared, e.g. ``"cart"`` and ``"latency_p50_ms"``.
+    direction : {"up", "down"}
+        Which way is worse (``"down"`` for throughput).
+    baseline : tuple of float
+        The value in each baseline run.
+    candidate : float
+        The candidate's value.
+    change : float
+        How much worse, relative (``0.3`` = 30%) or absolute (``0.01`` = one percentage
+        point) as ``MIN_CHANGE`` says for the signal. Negative is better.
+    t, df : float
+        The moderated t statistic and its degrees of freedom.
+    p, p_holm : float
+        The one-sided p-value, and the same corrected for the number of checks (Holm).
+    material : bool
+        The change is at least the minimum change.
+    regressed : bool
+        ``material`` and ``p_holm <= alpha``.
     """
 
     service: str

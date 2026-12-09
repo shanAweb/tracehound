@@ -5,48 +5,36 @@ Thanks for your interest. This page is for working on Tracehound itself; to *use
 
 ## Set up
 
+Dependency groups need pip 25.1 or newer. The `dev` group installs pytest, ruff, mypy and the type
+stubs for scipy and networkx.
+
 ```bash
-python3.12 -m venv .venv && source .venv/bin/activate
-pip install --upgrade pip               # dependency groups need pip >= 25.1
-pip install -e . --group dev            # pytest, ruff, mypy, type stubs for scipy and networkx
-
-ruff check .            # lint
-ruff format --check .   # formatting
-mypy                    # strict type checking
-pytest                  # tests, docstring examples (doctests) and the repository rules
-
-# After an intended change to the report, regenerate its golden files and review the diff
-TRACEHOUND_UPDATE_GOLDEN=1 pytest tests/report/test_report_golden.py
-
-# Reproduce the Detect numbers in the docs (held-out seeds, about 5 min on 4 cores)
-python -m tracehound.bench.detection --split test --workers 4
-python -m tracehound.bench.detection --split test --interval 15 --workers 4
-python -m tracehound.bench.detection --split test --workers 4 --metrics-only  # no trace signals
-
-# Reproduce the Localize numbers (Top-1, Top-3, MRR for the blame walk and both baselines)
-# and the Explain verdicts ("verdict" in the output)
-python -m tracehound.bench.localization --split test --workers 4
-python -m tracehound.bench.localization --split test --interval 15 --workers 4
-python -m tracehound.bench.localization --split test --workers 4 --metrics-only
-
-# ... with realism: one knob (skew, parallel, untraced, queueing, unrelated) or all of them
-python -m tracehound.bench.localization --split test --workers 4 --realism all
-python -m tracehound.bench.detection --split test --workers 4 --realism queueing
-
-# Reproduce the Guard numbers (200 groups of 3 baseline runs + 2 candidates; about 10 min on 4 cores)
-python -m tracehound.bench.guard --split test --workers 4 --realism all
-python -m tracehound.bench.guard --split test --workers 4 --realism all --baseline-runs 5
+python3.12 -m venv .venv
+source .venv/bin/activate
+pip install --upgrade pip
+pip install -e . --group dev
 ```
 
-CI runs the same four checks on Python 3.12, 3.13 and 3.14, on Linux and macOS.
+## Checks
 
-**Releases** are published from GitHub: creating a GitHub release runs
-`.github/workflows/publish.yml`, which checks that the release tag matches the package version,
-builds the source archive and the wheel, checks that no local-only file is inside, runs
-`twine check`, installs the wheel in a clean environment and runs `tracehound demo`, and only then
-uploads to PyPI through Trusted Publishing (no API token is stored anywhere).
+CI runs these four on Python 3.12, 3.13 and 3.14, on Linux and macOS: lint, formatting, strict
+type checking, and the tests (with the docstring examples and the repository rules).
 
-**Code rules** (enforced by CI, not by convention):
+```bash
+ruff check .
+ruff format --check .
+mypy
+pytest
+```
+
+After an intended change to the Explain report's output, regenerate its golden files and review
+the diff before committing:
+
+```bash
+TRACEHOUND_UPDATE_GOLDEN=1 pytest tests/report/test_report_golden.py
+```
+
+**Code rules**, enforced by CI rather than by convention:
 
 - **No code file over 200 lines.** `tests/test_repo_rules.py` fails the build if one is.
 - Lines of at most 100 characters, fully type-annotated (`mypy --strict`).
@@ -54,23 +42,44 @@ uploads to PyPI through Trusted Publishing (no API token is stored anywhere).
 - The core package never imports the optional extras (`tests/test_package.py`).
 - Determinism: sorted collections, seeded randomness, rounded floats, sorted JSON keys.
 
+## Reproducing the benchmarks
+
+Every number in the docs comes from these commands, on held-out test seeds. They are heavy (they
+simulate thousands of 10-minute load tests), so run one at a time, with at most 4 workers, at low
+priority.
+
+| What | Command | Time on 4 cores |
+|---|---|---|
+| Detect | `nice -n 19 python -m tracehound.bench.detection --split test --workers 4` | about 5 min |
+| Detect, 15 s metrics | add `--interval 15` | |
+| Detect, metrics only | add `--metrics-only` | |
+| Explain ranking and verdict | `nice -n 19 python -m tracehound.bench.localization --split test --workers 4` | about 5 min per setting |
+| ... with realism | add `--realism skew`, `parallel`, `untraced`, `queueing`, `unrelated` or `all` | |
+| Guard | `nice -n 19 python -m tracehound.bench.guard --split test --workers 4 --realism all` | about 10 min per setting |
+| Guard, 5 baseline runs | add `--baseline-runs 5` | |
+
+## Releases
+
+Creating a GitHub release runs `.github/workflows/publish.yml`. It checks that the release tag
+matches the package version, builds the source archive and the wheel, checks that no local-only
+file is inside, runs `twine check`, installs the wheel in a clean environment and runs
+`tracehound demo`, and only then uploads to PyPI through Trusted Publishing (no API token is
+stored anywhere).
+
 ## Documentation
 
 The docs are Markdown pages in `docs/`, built by Sphinx (MyST, pydata-sphinx-theme); the API
 reference comes from the docstrings. Build them locally:
 
+`-W` makes any warning fail the build, as it does in CI:
+
 ```bash
 pip install -e . --group docs
-sphinx-build -W -b html docs docs/_build/html   # -W: any warning fails, as in CI
+sphinx-build -W -b html docs docs/_build/html
 ```
 
 `.github/workflows/docs.yml` builds them on every push and pull request, and publishes them to
 GitHub Pages from `main`.
-
-## Benchmarks are heavy
-
-Every benchmark simulates thousands of 10-minute load tests. Run them with `--workers 4` (or
-fewer) at low priority (`nice -n 19 python -m tracehound.bench...`), one at a time.
 
 ## Project layout
 

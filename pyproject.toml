@@ -39,7 +39,7 @@ pandas = ["pandas>=2.2"]
 [project.urls]
 Homepage = "https://github.com/shanAweb/tracehound"
 Documentation = "https://shanaweb.github.io/tracehound/"
-Changelog = "https://shanaweb.github.io/tracehound/changelog.html"
+Changelog = "https://shanaweb.github.io/tracehound/release-notes/index.html"
 Issues = "https://github.com/shanAweb/tracehound/issues"
 
 [dependency-groups]
@@ -55,6 +55,8 @@ docs = [
     "myst-parser>=4.0",
     "pydata-sphinx-theme>=0.16",
     "sphinx-copybutton>=0.5",
+    "sphinx-design>=0.6",
+    "sphinx-reredirects>=0.1.5",
 ]
 
 [tool.hatch.version]
@@ -79,7 +81,7 @@ select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF"]
 [tool.mypy]
 strict = true
 python_version = "3.12"
-files = ["src", "tests"]
+files = ["src", "tests", "docs/check_examples.py"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "src"]

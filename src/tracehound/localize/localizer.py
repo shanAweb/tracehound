@@ -63,8 +63,23 @@ def localize(
 
     Every service with an anomaly other than a traffic drop is a suspect, as strong as
     ``strengths`` says. An episode's share of the total blame is its share of the summed
-    strength, so a large or lasting cascade outranks a small, brief burst. ``tree`` is
-    ``span_tree(incident.spans)``; pass it if you already have it.
+    strength, so a large or lasting cascade outranks a small, brief burst.
+
+    Parameters
+    ----------
+    incident : Incident
+        The recording.
+    detection : Detection
+        What `tracehound.detect.detect` found in it.
+    tree : SpanTree, optional
+        ``span_tree(incident.spans)``, if you already have it.
+    alpha : float, default 0.85
+        The blame walk's chance of moving on to a callee that explains the caller.
+
+    Returns
+    -------
+    Localization
+        Every hypothesis, best first, the episodes, and the call graph.
     """
     tree = span_tree(incident.spans) if tree is None else tree
     graph = call_graph(incident.spans, tree)

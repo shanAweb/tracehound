@@ -57,7 +57,20 @@ class CallGraph:
 
 
 def call_graph(spans: Spans, tree: SpanTree) -> CallGraph:
-    """Build the call graph from spans linked by ``span_tree``."""
+    """Build the call graph: which service calls which, and how often.
+
+    Parameters
+    ----------
+    spans : Spans
+        ``incident.spans``.
+    tree : SpanTree
+        ``span_tree(spans)``.
+
+    Returns
+    -------
+    CallGraph
+        The services, and the calls between them with their counts.
+    """
     linked = tree.parent != NO_SPAN
     callers = spans.service[tree.parent[linked]].tolist()
     callees = spans.service[linked].tolist()

@@ -1,4 +1,6 @@
-"""Write telemetry to disk in the incident folder format (https://shanaweb.github.io/tracehound/guide/incident-format.html).
+"""Write telemetry to disk in the incident folder format.
+
+The format: https://shanaweb.github.io/tracehound/reference/incident-format.html
 
 Every byte is deterministic: rows and spans are sorted, numbers are rounded the same way
 every time, JSON keys are ordered, and line endings are always ``\\n`` on every OS.

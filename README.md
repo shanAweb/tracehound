@@ -10,12 +10,13 @@ regressions before they ship.** Pure Python, offline, no model download, no API 
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](https://github.com/shanAweb/tracehound/blob/main/LICENSE)
 
 **[Documentation](https://shanaweb.github.io/tracehound/)** ·
-**[Getting started](https://shanaweb.github.io/tracehound/getting-started.html)** ·
-**[Accuracy](https://shanaweb.github.io/tracehound/accuracy/index.html)** ·
-**[Changelog](https://shanaweb.github.io/tracehound/changelog.html)**
+**[Getting started](https://shanaweb.github.io/tracehound/getting-started/index.html)** ·
+**[User guide](https://shanaweb.github.io/tracehound/user-guide/index.html)** ·
+**[API reference](https://shanaweb.github.io/tracehound/reference/api/index.html)** ·
+**[Release notes](https://shanaweb.github.io/tracehound/release-notes/index.html)**
 
 > **Pre-release (0.1.0 alpha).** Explain and Guard work and are measured; a few known
-> limitations are listed under [accuracy](https://shanaweb.github.io/tracehound/accuracy/index.html).
+> limitations are listed under [known limitations](https://shanaweb.github.io/tracehound/explanation/limitations.html).
 
 ## Why
 
@@ -63,7 +64,7 @@ report.to_json("report.json")  # everything, byte-identical on every run
 
 Every report also says whether the recording shows an incident at all, or only the brief,
 borderline blips a healthy system shows by chance. [The Explain
-report](https://shanaweb.github.io/tracehound/guide/explain.html) shows how to read it.
+report](https://shanaweb.github.io/tracehound/user-guide/explain.html) shows how to read it.
 
 ## Guard: is the new version worse?
 
@@ -81,8 +82,8 @@ MOST LIKELY CAUSE  payments-db (share 0.84)
 ...
 ```
 
-In CI, `tracehound guard runs/pr_241/ runs/main/` exits with status 1 on a regression. [Guard a
-release](https://shanaweb.github.io/tracehound/guide/guard.html) explains the statistics.
+In CI, `tracehound guard runs/pr_241/ runs/main/` exits with status 1 on a regression. [How
+Guard decides](https://shanaweb.github.io/tracehound/explanation/guard-statistics.html) explains the statistics.
 
 ## How accurate is it?
 
@@ -97,8 +98,8 @@ queueing and unrelated glitches all at once.
 | Guard: regressions caught | >= 0.90 | **1.000** [0.981, 1.00] clean; 0.975 [0.94, 0.99] every effect on (dev runs only) |
 | Guard: clean runs failed | <= 0.05 | **0.000** [0, 0.019] clean; 0.010 [0.003, 0.036] every effect on (dev runs only) |
 
-Known limits, such as Guard under clock skew alone (recall 0.91 [0.86, 0.94]), are on the
-[accuracy page](https://shanaweb.github.io/tracehound/accuracy/index.html). Once loaded, an
+Known limits, such as Guard under clock skew alone (recall 0.91 [0.86, 0.94]), are listed under
+[known limitations](https://shanaweb.github.io/tracehound/explanation/limitations.html). Once loaded, an
 incident of about 16,000 spans takes about 70 ms to analyse.
 
 ## How it works
@@ -107,20 +108,21 @@ Detect finds when each signal (metrics, and each service's own time from traces)
 its baseline; Correlate groups anomalies that overlap in time; Localize walks the call graph
 from anomalous callers to anomalous callees, because faults travel the other way, so blame
 collects at the service that explains the others. [How it
-works](https://shanaweb.github.io/tracehound/concepts/ranking.html) has the details and the
+works](https://shanaweb.github.io/tracehound/explanation/index.html) has the details and the
 experiments behind every choice.
 
 ## Documentation
 
-- [Getting started](https://shanaweb.github.io/tracehound/getting-started.html)
-- User guide: [Explain](https://shanaweb.github.io/tracehound/guide/explain.html) ·
-  [Guard](https://shanaweb.github.io/tracehound/guide/guard.html) ·
-  [Command line](https://shanaweb.github.io/tracehound/guide/cli.html) ·
-  [Incident folder format](https://shanaweb.github.io/tracehound/guide/incident-format.html) ·
-  [Simulator](https://shanaweb.github.io/tracehound/guide/simulator.html)
-- [Accuracy](https://shanaweb.github.io/tracehound/accuracy/index.html) ·
-  [API reference](https://shanaweb.github.io/tracehound/api.html) ·
-  [Roadmap](https://shanaweb.github.io/tracehound/roadmap.html)
+- [Getting started](https://shanaweb.github.io/tracehound/getting-started/index.html): install, run the demo, first incident
+- [User guide](https://shanaweb.github.io/tracehound/user-guide/index.html): [Explain an incident](https://shanaweb.github.io/tracehound/user-guide/explain.html) ·
+  [Guard a release](https://shanaweb.github.io/tracehound/user-guide/guard.html) · [Simulator](https://shanaweb.github.io/tracehound/user-guide/simulator.html)
+- [Reference](https://shanaweb.github.io/tracehound/reference/index.html): [Python API](https://shanaweb.github.io/tracehound/reference/api/index.html) ·
+  [Command line](https://shanaweb.github.io/tracehound/reference/cli.html) ·
+  [Incident folder format](https://shanaweb.github.io/tracehound/reference/incident-format.html) ·
+  [Settings](https://shanaweb.github.io/tracehound/reference/settings.html)
+- [How it works](https://shanaweb.github.io/tracehound/explanation/index.html): [Accuracy](https://shanaweb.github.io/tracehound/explanation/accuracy.html) ·
+  [Known limitations](https://shanaweb.github.io/tracehound/explanation/limitations.html)
+- [Release notes](https://shanaweb.github.io/tracehound/release-notes/index.html) · [Roadmap](https://shanaweb.github.io/tracehound/release-notes/roadmap.html)
 
 ## Contributing and license
 

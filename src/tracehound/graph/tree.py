@@ -70,7 +70,21 @@ class SpanTree:
 
 
 def span_tree(spans: Spans) -> SpanTree:
-    """Link every span to its parent and work out its self time and why it failed."""
+    """Link every span to its parent and work out its self time and why it failed.
+
+    Child spans are aligned with their parent's clock first: per pair of services, the
+    smallest shift that puts every child inside its parent.
+
+    Parameters
+    ----------
+    spans : Spans
+        ``incident.spans``.
+
+    Returns
+    -------
+    SpanTree
+        For every span: its parent, its self time, why it failed, and its clock shift.
+    """
     parent = link_parents(spans)
     shift = clock_shifts(spans, parent)
     start, end = spans.start_ns.tolist(), spans.end_ns.tolist()

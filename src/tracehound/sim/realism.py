@@ -32,7 +32,21 @@ from tracehound.sim.request import SpanRecord
 
 @dataclass(frozen=True)
 class Realism:
-    """Which realism knobs are on (see the module docstring). ``Realism()`` turns all off."""
+    """Effects of real systems to add to a simulated run. ``Realism()`` turns all off.
+
+    Attributes
+    ----------
+    clock_skew_ms : float, default 0
+        The standard deviation of each service's clock offset; spans carry the skewed clock.
+    parallel_calls : bool, default False
+        Services make all their calls at once, and fail as soon as one fails.
+    untraced : tuple of str
+        Services that emit metrics but no spans.
+    queueing : bool, default False
+        Each service has a fixed number of workers; requests wait for a free one.
+    queue_limit_ms : float, default 1000
+        With queueing, a request that would wait longer than this is rejected.
+    """
 
     clock_skew_ms: float = 0.0
     parallel_calls: bool = False

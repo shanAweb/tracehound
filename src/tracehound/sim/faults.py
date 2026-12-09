@@ -35,9 +35,22 @@ MAX_QUEUE_LEAK = 0.95  # caps the saturation slow-down at 1 / (1 - 0.95) = 20x
 
 @dataclass(frozen=True)
 class Fault:
-    """A fault in ``service``, starting ``at`` after the run starts.
+    """A fault to plant in a simulated run.
 
-    It lasts for ``duration``, or until the run ends if ``duration`` is None.
+    Attributes
+    ----------
+    kind : {"latency", "error", "saturation", "regression"}
+        What goes wrong (see the table in the module documentation).
+    service : str
+        Where it goes wrong.
+    at : str or float, default 0
+        When it starts, after the run starts: seconds, or a string such as ``"4m"``.
+    duration : str or float, optional
+        How long it lasts; until the run ends when omitted.
+    strength : float, optional
+        How bad it is: extra milliseconds (latency, default 850), failure chance (error,
+        0.3), seconds until the pool is exhausted (saturation, 300), or a multiplier on the
+        service's own time (regression, 1.3).
     """
 
     kind: FaultKind

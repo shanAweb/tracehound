@@ -41,14 +41,25 @@ class SimRun:
 
 
 class System:
-    """A simulated microservice system. Same arguments and seed -> identical output."""
+    """A simulated microservice system, for incidents whose cause is known.
+
+    The same arguments and seed always give byte-identical output.
+
+    Examples
+    --------
+    >>> from tracehound.sim import Fault, System
+    >>> shop = System.example("shop")
+    >>> fault = Fault("latency", "payments-db", at="4m")
+    >>> run = shop.run("10m", rps=50, seed=7, faults=[fault])  # doctest: +SKIP
+    >>> run.save("incidents/payments_latency/")  # doctest: +SKIP
+    """
 
     def __init__(self, topology: Topology) -> None:
         self.topology = topology
 
     @classmethod
     def example(cls, name: str) -> "System":
-        """A ready-made system, e.g. ``System.example("shop")``."""
+        """A ready-made system. ``"shop"``: 8 services, from ``frontend`` to two databases."""
         return cls(example(name))
 
     def run(
@@ -63,13 +74,31 @@ class System:
         start_ns: int = DEFAULT_START_NS,
         realism: Realism = CLEAN,
     ) -> SimRun:
-        """Send Poisson-distributed traffic at ``rps`` for ``duration`` and record it.
+        """Send random (Poisson) traffic for ``duration`` and record it.
 
-        Metrics come from every request. Traces are kept for ``trace_sample_rate`` of them.
-        Only spans starting inside ``[start_ns, end_ns)`` are recorded. ``faults`` are planted
-        in the run and recorded in its ground truth. ``realism`` turns on effects of real
-        systems (clock skew, parallel calls, untraced services, queueing); they are recorded
-        in the ground truth too.
+        Parameters
+        ----------
+        duration : str or float, default "10m"
+            How long to run: seconds, or a string such as ``"90s"`` or ``"10m"``.
+        rps : float, default 50
+            Requests per second, on average.
+        seed : int, default 0
+            The random seed.
+        faults : sequence of Fault
+            Faults to plant; they are recorded in the ground truth.
+        trace_sample_rate : float, default 0.1
+            The share of requests whose spans are kept. Metrics count every request.
+        metric_interval_s : float, default 1
+            Seconds per metric point.
+        start_ns : int
+            The recording's start time, in Unix nanoseconds.
+        realism : Realism
+            Effects of real systems to turn on; recorded in the ground truth too.
+
+        Returns
+        -------
+        SimRun
+            The recorded run; ``run.save(folder)`` writes it as an incident folder.
         """
         if not rps > 0:
             raise ValueError("rps must be > 0")

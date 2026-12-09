@@ -23,7 +23,7 @@ usage: tracehound explain [-h] [--top TOP] [--json FILE] folder
   --json FILE  also write the full report
 ```
 
-Prints the [Explain report](explain.md) for an [incident folder](incident-format.md). The text
+Prints the [Explain report](../user-guide/explain.md) for an [incident folder](incident-format.md). The text
 shows the first `--top` causes; `--json` writes every cause and every anomaly. Exit status 0.
 
 ## `tracehound guard`
@@ -35,7 +35,7 @@ usage: tracehound guard [-h] [--json FILE] candidate baseline [baseline ...]
   --json FILE  also write the full result
 ```
 
-Compares a candidate run with at least 3 baseline runs ([Guard](guard.md)). `baseline` is one
+Compares a candidate run with at least 3 baseline runs ([Guard](../user-guide/guard.md)). `baseline` is one
 folder whose subfolders are the runs, or the run folders themselves.
 
 | Exit status | Meaning |

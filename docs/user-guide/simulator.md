@@ -52,7 +52,9 @@ existed (checked on 8 reference runs).
 ```python
 from tracehound.sim import Realism, System
 
-messy = Realism(clock_skew_ms=10, parallel_calls=True, untraced=("auth",), queueing=True)
+messy = Realism(
+    clock_skew_ms=10, parallel_calls=True, untraced=("auth",), queueing=True
+)
 run = System.example("shop").run(duration="10m", rps=50, seed=7, realism=messy)
 # the settings and every service's clock offset are recorded in ground_truth.json
 ```
@@ -66,15 +68,17 @@ run = System.example("shop").run(duration="10m", rps=50, seed=7, realism=messy)
 
 The fifth source of mess, **unrelated anomalies**, needs no knob: it is an extra, short `Fault`
 elsewhere in the run. The benchmark adds one per incident (see
-[accuracy per knob](../accuracy/realism.md)).
+[accuracy per knob](../explanation/realism.md)).
 
 ## Planting faults
 
 ```python
 from tracehound.sim import Fault
 
-Fault("latency", service="payments-db", at="+4m")  # slows down from 4 min after start
-Fault("error", service="cart", at="+2m", duration="1m", strength=0.5)  # fails 50% for 1 min
+# payments-db is slower from 4 minutes after the start to the end
+Fault("latency", service="payments-db", at="+4m")
+# half of cart's requests fail, for 1 minute from 2 minutes after the start
+Fault("error", service="cart", at="+2m", duration="1m", strength=0.5)
 ```
 
 `at` is the offset from the start of the run (`0`, `90`, `"4m"` or `"+4m"`). `duration` defaults to

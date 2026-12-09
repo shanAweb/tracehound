@@ -34,7 +34,7 @@ count every request. Scanning per-span errors was tried and rejected. Errors are
 a chance cluster of four errors among five spans passed the threshold in 1.1% of noise series at
 a 3% background error rate. Grouping errors 10 spans at a time still gave 0.5%. Traces instead say
 *where* errors began, which Localize reports as evidence. For example, in the latency fault of
-[the pipeline walkthrough](../guide/pipeline-in-python.md), 475 of cart's 478 failures were `CALLEE_TIMEOUT` with payments-db as the culprit.
+[the pipeline walkthrough](../user-guide/pipeline-in-python.md), 475 of cart's 478 failures were `CALLEE_TIMEOUT` with payments-db as the culprit.
 
 ## Messy traces: clock skew and untraced services
 

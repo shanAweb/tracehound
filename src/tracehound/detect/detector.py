@@ -68,10 +68,24 @@ def detect_series(
 def detect(
     incident: Incident, config: DetectConfig = DEFAULT_CONFIG, *, tree: SpanTree | None = None
 ) -> Detection:
-    """Check every metric series, and every service's self time from traces, against its own
+    """Find every anomaly in an incident.
+
+    Checks every metric series, and every service's self time from traces, against its own
     baseline window (by default the first third of the recording).
 
-    ``tree`` is ``span_tree(incident.spans)``; pass it if you already have it, to save time.
+    Parameters
+    ----------
+    incident : Incident
+        The recording.
+    config : DetectConfig, optional
+        Detector settings; the measured defaults when omitted.
+    tree : SpanTree, optional
+        ``span_tree(incident.spans)``, if you already have it, to save time.
+
+    Returns
+    -------
+    Detection
+        Every anomaly, sorted by onset, and the signals skipped for too little baseline.
     """
     meta = incident.meta
     window_ns = meta.end_ns - meta.start_ns
