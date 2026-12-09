@@ -1,0 +1,163 @@
+{
+  "causes": [
+    {
+      "anomalies": [
+        {
+          "baseline": 0.001,
+          "direction": "up",
+          "end": {
+            "s": 516.0,
+            "time": "2026-01-01T00:08:36.000Z"
+          },
+          "evidence": 7.67,
+          "observed": 0.0182,
+          "onset": {
+            "s": 505.0,
+            "time": "2026-01-01T00:08:25.000Z"
+          },
+          "resolution_s": 1.0,
+          "shift_sigma": 4.03,
+          "signal": "error_rate",
+          "source": "metrics",
+          "traffic_drop": false
+        }
+      ],
+      "earliest_in_episode": true,
+      "episode": 0,
+      "failed_requests": {
+        "began_here": 0,
+        "in_episode": 1
+      },
+      "onset": {
+        "s": 505.0,
+        "time": "2026-01-01T00:08:25.000Z"
+      },
+      "other_suspects": 0,
+      "rank": 1,
+      "role": "suspect",
+      "score": 1.0,
+      "service": "catalog",
+      "starved": [],
+      "traced": true,
+      "victim_of": [],
+      "victims": []
+    }
+  ],
+  "detection": {
+    "baseline_end": {
+      "s": 200.0,
+      "time": "2026-01-01T00:03:20.000Z"
+    },
+    "config": {
+      "baseline_fraction": 0.333333,
+      "clip": 4.0,
+      "min_baseline_points": 10,
+      "threshold": 7.0,
+      "trace_signals": true
+    },
+    "signals_checked": 56,
+    "skipped": []
+  },
+  "episodes": [
+    {
+      "anomalies": 1,
+      "could_be_chance": true,
+      "end": {
+        "s": 516.0,
+        "time": "2026-01-01T00:08:36.000Z"
+      },
+      "index": 0,
+      "services": [
+        "catalog"
+      ],
+      "share": 1.0,
+      "start": {
+        "s": 505.0,
+        "time": "2026-01-01T00:08:25.000Z"
+      },
+      "suspects": [
+        "catalog"
+      ]
+    }
+  ],
+  "format": "tracehound.report",
+  "graph": {
+    "edges": [
+      [
+        "cart",
+        "payments-db",
+        899
+      ],
+      [
+        "catalog",
+        "catalog-db",
+        2946
+      ],
+      [
+        "checkout",
+        "cart",
+        900
+      ],
+      [
+        "checkout",
+        "payments",
+        898
+      ],
+      [
+        "frontend",
+        "auth",
+        2955
+      ],
+      [
+        "frontend",
+        "catalog",
+        2949
+      ],
+      [
+        "frontend",
+        "checkout",
+        900
+      ],
+      [
+        "payments",
+        "payments-db",
+        896
+      ]
+    ],
+    "untraced_edges": []
+  },
+  "incident": {
+    "end": {
+      "s": 600.0,
+      "time": "2026-01-01T00:10:00.000Z"
+    },
+    "metric_interval_s": 1.0,
+    "metric_series": 48,
+    "path": "incidents/healthy",
+    "services": [
+      "auth",
+      "cart",
+      "catalog",
+      "catalog-db",
+      "checkout",
+      "frontend",
+      "payments",
+      "payments-db"
+    ],
+    "spans": 16298,
+    "start": {
+      "s": 0.0,
+      "time": "2026-01-01T00:00:00.000Z"
+    },
+    "untraced": []
+  },
+  "verdict": {
+    "reasons": [
+      "every episode is brief and borderline: evidence under 8.5, no anomaly lasting 30 s",
+      "episode 1: catalog error rate 0.1% -> 1.8% for 11 s, evidence 7.7"
+    ],
+    "status": "weak",
+    "summary": "nothing a healthy system does not also show now and then by chance"
+  },
+  "version": 1
+}

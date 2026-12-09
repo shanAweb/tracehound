@@ -1,0 +1,272 @@
+{
+  "causes": [
+    {
+      "anomalies": [
+        {
+          "baseline": 5.8505,
+          "direction": "up",
+          "end": {
+            "s": 360.0,
+            "time": "2026-01-01T00:06:00.000Z"
+          },
+          "evidence": 9.28,
+          "observed": 7.8354,
+          "onset": {
+            "s": 166.985,
+            "time": "2026-01-01T00:02:46.984Z"
+          },
+          "resolution_s": 0.34,
+          "shift_sigma": 0.99,
+          "signal": "self_time_ms",
+          "source": "traces",
+          "traffic_drop": false
+        }
+      ],
+      "earliest_in_episode": true,
+      "episode": 1,
+      "failed_requests": {
+        "began_here": 0,
+        "in_episode": 2
+      },
+      "onset": {
+        "s": 166.985,
+        "time": "2026-01-01T00:02:46.984Z"
+      },
+      "other_suspects": 0,
+      "rank": 1,
+      "role": "root cause",
+      "score": 0.7444,
+      "service": "cart",
+      "starved": [],
+      "traced": true,
+      "victim_of": [],
+      "victims": []
+    },
+    {
+      "anomalies": [
+        {
+          "baseline": 0.0102,
+          "direction": "up",
+          "end": {
+            "s": 66.0,
+            "time": "2026-01-01T00:01:06.000Z"
+          },
+          "evidence": 9.05,
+          "observed": 0.2001,
+          "onset": {
+            "s": 60.0,
+            "time": "2026-01-01T00:01:00.000Z"
+          },
+          "resolution_s": 1.0,
+          "shift_sigma": 4.42,
+          "signal": "error_rate",
+          "source": "metrics",
+          "traffic_drop": false
+        }
+      ],
+      "earliest_in_episode": true,
+      "episode": 0,
+      "failed_requests": {
+        "began_here": 10,
+        "in_episode": 10
+      },
+      "onset": {
+        "s": 60.0,
+        "time": "2026-01-01T00:01:00.000Z"
+      },
+      "other_suspects": 1,
+      "rank": 2,
+      "role": "suspect",
+      "score": 0.2365,
+      "service": "auth",
+      "starved": [],
+      "traced": true,
+      "victim_of": [],
+      "victims": [
+        "frontend"
+      ]
+    },
+    {
+      "anomalies": [
+        {
+          "baseline": 0.0144,
+          "direction": "up",
+          "end": {
+            "s": 66.0,
+            "time": "2026-01-01T00:01:06.000Z"
+          },
+          "evidence": 9.02,
+          "observed": 0.2021,
+          "onset": {
+            "s": 60.0,
+            "time": "2026-01-01T00:01:00.000Z"
+          },
+          "resolution_s": 1.0,
+          "shift_sigma": 4.37,
+          "signal": "error_rate",
+          "source": "metrics",
+          "traffic_drop": false
+        }
+      ],
+      "earliest_in_episode": true,
+      "episode": 0,
+      "failed_requests": {
+        "began_here": 0,
+        "in_episode": 10
+      },
+      "onset": {
+        "s": 60.0,
+        "time": "2026-01-01T00:01:00.000Z"
+      },
+      "other_suspects": 1,
+      "rank": 3,
+      "role": "likely victim",
+      "score": 0.0191,
+      "service": "frontend",
+      "starved": [],
+      "traced": true,
+      "victim_of": [
+        "auth"
+      ],
+      "victims": []
+    }
+  ],
+  "detection": {
+    "baseline_end": {
+      "s": 120.0,
+      "time": "2026-01-01T00:02:00.000Z"
+    },
+    "config": {
+      "baseline_fraction": 0.333333,
+      "clip": 4.0,
+      "min_baseline_points": 10,
+      "threshold": 7.0,
+      "trace_signals": true
+    },
+    "signals_checked": 56,
+    "skipped": []
+  },
+  "episodes": [
+    {
+      "anomalies": 2,
+      "could_be_chance": false,
+      "end": {
+        "s": 66.0,
+        "time": "2026-01-01T00:01:06.000Z"
+      },
+      "index": 0,
+      "services": [
+        "auth",
+        "frontend"
+      ],
+      "share": 0.2556,
+      "start": {
+        "s": 60.0,
+        "time": "2026-01-01T00:01:00.000Z"
+      },
+      "suspects": [
+        "auth",
+        "frontend"
+      ]
+    },
+    {
+      "anomalies": 1,
+      "could_be_chance": false,
+      "end": {
+        "s": 360.0,
+        "time": "2026-01-01T00:06:00.000Z"
+      },
+      "index": 1,
+      "services": [
+        "cart"
+      ],
+      "share": 0.7444,
+      "start": {
+        "s": 166.985,
+        "time": "2026-01-01T00:02:46.984Z"
+      },
+      "suspects": [
+        "cart"
+      ]
+    }
+  ],
+  "format": "tracehound.report",
+  "graph": {
+    "edges": [
+      [
+        "cart",
+        "payments-db",
+        555
+      ],
+      [
+        "catalog",
+        "catalog-db",
+        1835
+      ],
+      [
+        "checkout",
+        "cart",
+        555
+      ],
+      [
+        "checkout",
+        "payments",
+        554
+      ],
+      [
+        "frontend",
+        "auth",
+        1846
+      ],
+      [
+        "frontend",
+        "catalog",
+        1835
+      ],
+      [
+        "frontend",
+        "checkout",
+        555
+      ],
+      [
+        "payments",
+        "payments-db",
+        553
+      ]
+    ],
+    "untraced_edges": []
+  },
+  "incident": {
+    "end": {
+      "s": 360.0,
+      "time": "2026-01-01T00:06:00.000Z"
+    },
+    "metric_interval_s": 1.0,
+    "metric_series": 48,
+    "path": "incidents/two",
+    "services": [
+      "auth",
+      "cart",
+      "catalog",
+      "catalog-db",
+      "checkout",
+      "frontend",
+      "payments",
+      "payments-db"
+    ],
+    "spans": 10134,
+    "start": {
+      "s": 0.0,
+      "time": "2026-01-01T00:00:00.000Z"
+    },
+    "untraced": []
+  },
+  "verdict": {
+    "reasons": [
+      "episode 2: 1 anomalous service over 193 s; strongest evidence 9.3"
+    ],
+    "status": "incident",
+    "summary": "cart is the most likely root cause (score 0.74)"
+  },
+  "version": 1
+}

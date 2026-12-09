@@ -11,6 +11,8 @@ engine (span tree, detect, localize). Run it with ``python -m tracehound.bench.l
 - **Top-1 / Top-3**: share of incidents (faults that last, and faults that end) with the cause
   ranked first / in the first three. **MRR** is the mean of 1 / rank.
 - **Healthy runs**: how many produce any hypothesis. With no fault, an empty result is right.
+- **Verdict**: how often the Explain report calls the recording an incident, per group
+  (``tracehound.report.verdict``).
 - **Rankers**: the blame walk (shipped) and two baselines on the same anomalies (``baselines``).
 - **Engine time**: wall clock of span tree + detect + localize on the loaded incident, also per
   10,000 spans (the unit the specification uses).
@@ -22,7 +24,6 @@ import argparse
 import json
 import sys
 import time
-from collections import Counter
 from collections.abc import Sequence
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import asdict, dataclass, field
@@ -38,10 +39,11 @@ from tracehound.bench.scenarios import (
     planted_cause,
     simulate,
 )
-from tracehound.bench.stats import wilson
+from tracehound.bench.summary import Outcome, ranking_quality, summarize
 from tracehound.detect import DetectConfig, detect
 from tracehound.graph import span_tree
 from tracehound.localize import localize
+from tracehound.report import judge
 
 SLACK_S = 5.0  # an anomaly may begin this long (plus one metric interval) before its fault
 
@@ -53,28 +55,14 @@ class Setup:
     config: DetectConfig = field(default_factory=DetectConfig)
 
 
-@dataclass(frozen=True)
-class Outcome:
-    """One scenario, scored: the cause's rank under every ranker (None if absent or healthy)."""
-
-    seed: int
-    group: Group
-    kind: str | None
-    service: str | None
-    ranks: dict[Ranker, int | None]
-    top: str | None  # the blame walk's first hypothesis
-    engine_s: float
-    spans: int
-    cause_traced: bool = True  # False if the realism setting hid the cause's spans
-
-
 def run_scenario(scenario: Scenario, setup: Setup) -> Outcome:
     incident = simulate(scenario, rps=setup.rps, metric_interval_s=setup.metric_interval_s)
     started = time.perf_counter()
     tree = span_tree(incident.spans)
     detection = detect(incident, setup.config, tree=tree)
-    hypotheses = localize(incident, detection, tree=tree).hypotheses
+    found = localize(incident, detection, tree=tree)
     engine_s = time.perf_counter() - started
+    hypotheses, verdict = found.hypotheses, judge(detection, found).status
     cause = planted_cause(scenario, incident.ground_truth)
     slack_ns = round((setup.metric_interval_s + SLACK_S) * NS_PER_S)
     ranks: dict[Ranker, int | None] = {}
@@ -86,7 +74,7 @@ def run_scenario(scenario: Scenario, setup: Setup) -> Outcome:
     traced = service not in scenario.realism.untraced
     return Outcome(
         scenario.seed, scenario.group, kind, service, ranks, top, engine_s, len(incident.spans),
-        traced,
+        traced, verdict,
     )  # fmt: skip
 
 
@@ -101,66 +89,6 @@ def run_all(scenarios: Sequence[Scenario], setup: Setup, workers: int = 1) -> li
         return [_run(job) for job in jobs]
     with ProcessPoolExecutor(max_workers=workers) as pool:
         return list(pool.map(_run, jobs, chunksize=4))
-
-
-def ranking_quality(ranks: Sequence[int | None]) -> dict[str, object]:
-    """Top-1, Top-3 (with 95% Wilson intervals) and MRR of the cause's ranks.
-
-    >>> ranking_quality([1, 1, 2, None])["mrr"]
-    0.625
-    """
-    n = len(ranks)
-    top1 = sum(r == 1 for r in ranks)
-    top3 = sum(r is not None and r <= 3 for r in ranks)
-    return {
-        "incidents": n,
-        "top1": top1,
-        "top1_ci95": [round(v, 3) for v in wilson(top1, n)],
-        "top3": top3,
-        "top3_ci95": [round(v, 3) for v in wilson(top3, n)],
-        "mrr": round(sum(1 / r for r in ranks if r) / n, 3),
-        "absent": sum(r is None for r in ranks),
-    }
-
-
-def summarize(outcomes: Sequence[Outcome]) -> dict[str, object]:
-    """Ranking quality per ranker (all incidents, and the walk by group and kind), healthy
-    runs with a hypothesis, and engine time."""
-    result: dict[str, object] = {}
-    incidents = [o for o in outcomes if o.group != "healthy"]
-    if incidents:
-        result["rankers"] = {
-            name: ranking_quality([o.ranks[name] for o in incidents]) for name in RANKERS
-        }
-        top1_by: dict[str, str] = {}
-        for key in sorted({o.group for o in incidents}) + sorted({o.kind or "" for o in incidents}):
-            rows = [o for o in incidents if key in (o.group, o.kind)]
-            top1_by[key] = f"{sum(o.ranks['walk'] == 1 for o in rows)}/{len(rows)}"
-        for key, traced in (("cause traced", True), ("cause untraced", False)):
-            rows = [o for o in incidents if o.cause_traced is traced]
-            if rows and any(not o.cause_traced for o in incidents):
-                top1_by[key] = f"{sum(o.ranks['walk'] == 1 for o in rows)}/{len(rows)}"
-        result["walk_top1_by"] = top1_by
-        missed = Counter(
-            f"{o.kind} {o.service} -> {o.top or 'nothing'}"
-            for o in incidents
-            if o.ranks["walk"] != 1
-        )
-        result["walk_missed"] = dict(sorted(missed.items()))
-    healthy = [o for o in outcomes if o.group == "healthy"]
-    if healthy:
-        flagged = sum(o.top is not None for o in healthy)
-        result["healthy"] = {
-            "runs": len(healthy),
-            "with_hypothesis": flagged,
-            "with_hypothesis_ci95": [round(v, 3) for v in wilson(flagged, len(healthy))],
-        }
-    times = sorted(o.engine_s for o in outcomes)
-    per_10k = sorted(o.engine_s * 10_000 / max(o.spans, 1) for o in outcomes)
-    if times:
-        result["engine_ms_median"] = round(1000 * times[len(times) // 2], 1)
-        result["engine_ms_per_10k_spans_median"] = round(1000 * per_10k[len(per_10k) // 2], 1)
-    return result
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -192,3 +120,6 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+
+
+__all__ = ["Outcome", "Setup", "main", "ranking_quality", "run_all", "run_scenario", "summarize"]

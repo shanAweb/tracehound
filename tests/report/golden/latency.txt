@@ -1,0 +1,26 @@
+INCIDENT  incidents/latency
+RECORDED  2026-01-01 00:00:00 to 00:06:00 UTC (360 s), 8 services, 48 metric series, 8997 spans
+VERDICT   incident: payments-db is the most likely root cause (score 0.81)
+          episode 1: 5 anomalous services over 210 s; strongest evidence 34.2
+
+EPISODES  1
+  1  00:02:29 to 00:06:00 (210 s)  share 1.00  payments-db, cart, checkout, payments, frontend
+
+#1 payments-db  score 0.81  <- ROOT CAUSE
+   onset 00:02:29, earliest in episode | self time 39 -> 891 ms (+4 more)
+   explains 4 of 4 other anomalous services: cart, checkout, frontend, payments
+   307 of 311 failed requests began here
+#2 cart         score 0.06  likely victim of payments-db
+   onset 00:02:30 | error rate 0.11% -> 100% (+4 more)
+   explains 2 of 4 other anomalous services: checkout, frontend
+   traffic cut off: payments, payments-db
+#3 checkout     score 0.06  likely victim of payments-db, cart
+   onset 00:02:30 | error rate 0.42% -> 100% (+4 more)
+   explains 1 of 4 other anomalous services: frontend
+   traffic cut off: payments, payments-db
+#4 payments     score 0.04  likely victim of payments-db
+   onset 00:02:30 | latency p95 79 -> 520 ms (+3 more)
+   explains 2 of 4 other anomalous services: checkout, frontend
+   traffic cut off: payments-db
+#5 frontend     score 0.03  likely victim of payments-db, cart, checkout, payments
+   onset 00:02:30 | error rate 0.53% -> 30% (+3 more)

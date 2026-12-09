@@ -1,0 +1,18 @@
+INCIDENT  incidents/two
+RECORDED  2026-01-01 00:00:00 to 00:06:00 UTC (360 s), 8 services, 48 metric series, 10134 spans
+VERDICT   incident: cart is the most likely root cause (score 0.74)
+          episode 2: 1 anomalous service over 193 s; strongest evidence 9.3
+
+EPISODES  2
+  1  00:01:00 to 00:01:06 (6 s)  share 0.26  auth, frontend
+  2  00:02:46 to 00:06:00 (193 s)  share 0.74  cart
+
+#1 cart      score 0.74  <- ROOT CAUSE  episode 2
+   onset 00:02:46, earliest in episode | self time 5.9 -> 7.8 ms
+   0 of 2 failed requests began here
+#2 auth      score 0.24  suspect  episode 1
+   onset 00:01:00, earliest in episode | error rate 1% -> 20%
+   explains 1 of 1 other anomalous service: frontend
+   10 of 10 failed requests began here
+#3 frontend  score 0.02  likely victim of auth  episode 1
+   onset 00:01:00, earliest in episode | error rate 1.4% -> 20%

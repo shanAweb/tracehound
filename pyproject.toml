@@ -29,6 +29,9 @@ classifiers = [
     "Typing :: Typed",
 ]
 
+[project.scripts]
+tracehound = "tracehound.cli:main"
+
 [project.optional-dependencies]
 ml = ["scikit-learn>=1.5"]
 pandas = ["pandas>=2.2"]

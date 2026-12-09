@@ -1,0 +1,98 @@
+{
+  "causes": [],
+  "detection": {
+    "baseline_end": {
+      "s": 40.0,
+      "time": "2026-01-01T00:00:40.000Z"
+    },
+    "config": {
+      "baseline_fraction": 0.333333,
+      "clip": 4.0,
+      "min_baseline_points": 10,
+      "threshold": 7.0,
+      "trace_signals": true
+    },
+    "signals_checked": 56,
+    "skipped": []
+  },
+  "episodes": [],
+  "format": "tracehound.report",
+  "graph": {
+    "edges": [
+      [
+        "cart",
+        "payments-db",
+        82
+      ],
+      [
+        "catalog",
+        "catalog-db",
+        256
+      ],
+      [
+        "checkout",
+        "cart",
+        82
+      ],
+      [
+        "checkout",
+        "payments",
+        82
+      ],
+      [
+        "frontend",
+        "auth",
+        258
+      ],
+      [
+        "frontend",
+        "catalog",
+        256
+      ],
+      [
+        "frontend",
+        "checkout",
+        82
+      ],
+      [
+        "payments",
+        "payments-db",
+        82
+      ]
+    ],
+    "untraced_edges": []
+  },
+  "incident": {
+    "end": {
+      "s": 120.0,
+      "time": "2026-01-01T00:02:00.000Z"
+    },
+    "metric_interval_s": 1.0,
+    "metric_series": 48,
+    "path": "incidents/quiet",
+    "services": [
+      "auth",
+      "cart",
+      "catalog",
+      "catalog-db",
+      "checkout",
+      "frontend",
+      "payments",
+      "payments-db"
+    ],
+    "spans": 1439,
+    "start": {
+      "s": 0.0,
+      "time": "2026-01-01T00:00:00.000Z"
+    },
+    "untraced": []
+  },
+  "verdict": {
+    "reasons": [
+      "56 signals checked against their baselines"
+    ],
+    "status": "none",
+    "summary": "no anomaly, so nothing to blame"
+  },
+  "version": 1
+}

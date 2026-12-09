@@ -7,9 +7,10 @@ from pathlib import Path
 import pytest
 
 from tracehound import load
-from tracehound.bench.baselines import by_reversed_walk
+from tracehound.bench.baselines import Ranker, by_reversed_walk
 from tracehound.bench.localization import Outcome, Setup, main, ranking_quality, run_all, summarize
 from tracehound.bench.scenarios import make_scenarios
+from tracehound.bench.summary import verdicts
 from tracehound.detect import Anomaly, detect
 from tracehound.graph import span_tree
 from tracehound.sim import Fault, System
@@ -96,3 +97,26 @@ def test_the_reversed_baseline_walks_with_the_same_time_coverage(tmp_path: Path)
     ranked = by_reversed_walk(incident, replace(detection, anomalies=(*kept, blip)),
                               span_tree(incident.spans))  # fmt: skip
     assert [service for service, _ in ranked] == ["auth", "frontend"]
+
+
+def test_verdicts_count_false_incidents_and_incidents_not_called_one() -> None:
+    def outcome(group: str, verdict: str, rank: int | None) -> Outcome:
+        ranks: dict[Ranker, int | None] = {"walk": rank, "onset": rank, "reversed": rank}
+        return Outcome(1, group, None, None, ranks, None, 0.1, 10, True, verdict)  # type: ignore[arg-type]
+
+    found = verdicts([
+        outcome("healthy", "weak", None), outcome("healthy", "incident", None),
+        outcome("healthy", "none", None), outcome("faulted", "incident", 1),
+        outcome("ending", "weak", 2), outcome("faulted", "none", None),
+        outcome("faulted", "weak", None),
+    ])  # fmt: skip
+    healthy = {"incident": 1, "weak": 1, "none": 1, "incident_ci95": [0.061, 0.792]}
+    assert found["healthy"] == healthy
+    assert found["incidents"] == {
+        "incident": 1,
+        "weak": 2,
+        "none": 1,
+        "incident_ci95": [0.046, 0.699],
+    }
+    # Only the weak one whose cause was ranked (2nd), not those whose cause was never found.
+    assert found["cause_ranked_but_not_incident"] == 1

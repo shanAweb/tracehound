@@ -41,3 +41,19 @@ def test_core_import_does_not_pull_optional_heavy_deps() -> None:
     )
     leaked = [m for m in OPTIONAL_HEAVY_MODULES if m in loaded]
     assert leaked == [], f"core import pulled optional deps: {leaked}"
+
+
+def test_importing_tracehound_loads_the_pipeline_only_when_explain_is_called() -> None:
+    probe = "import sys, tracehound; print('networkx' in sys.modules, 'scipy' in sys.modules)"
+    done = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True, check=True)
+    assert done.stdout.split() == ["False", "False"]
+
+
+def test_explain_at_the_top_level_uses_the_measured_defaults() -> None:
+    import inspect
+
+    from tracehound.localize import ALPHA
+    from tracehound.report import explain
+
+    top, inner = inspect.signature(tracehound.explain), inspect.signature(explain)
+    assert top.parameters["alpha"].default == inner.parameters["alpha"].default == ALPHA

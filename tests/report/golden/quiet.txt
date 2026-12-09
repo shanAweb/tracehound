@@ -1,0 +1,4 @@
+INCIDENT  incidents/quiet
+RECORDED  2026-01-01 00:00:00 to 00:02:00 UTC (120 s), 8 services, 48 metric series, 1439 spans
+VERDICT   no incident: no anomaly, so nothing to blame
+          56 signals checked against their baselines

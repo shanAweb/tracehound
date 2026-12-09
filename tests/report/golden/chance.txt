@@ -1,0 +1,11 @@
+INCIDENT  incidents/healthy
+RECORDED  2026-01-01 00:00:00 to 00:10:00 UTC (600 s), 8 services, 48 metric series, 16298 spans
+VERDICT   weak evidence: nothing a healthy system does not also show now and then by chance
+          every episode is brief and borderline: evidence under 8.5, no anomaly lasting 30 s
+          episode 1: catalog error rate 0.1% -> 1.8% for 11 s, evidence 7.7
+
+EPISODES  1
+  1  00:08:25 to 00:08:36 (11 s)  share 1.00  catalog  (brief and borderline: could be chance)
+
+#1 catalog  score 1.00  suspect
+   onset 00:08:25, earliest in episode | error rate 0.1% -> 1.8%

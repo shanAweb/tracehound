@@ -1,0 +1,694 @@
+{
+  "causes": [
+    {
+      "anomalies": [
+        {
+          "baseline": 58.7509,
+          "direction": "up",
+          "end": {
+            "s": 360.0,
+            "time": "2026-01-01T00:06:00.000Z"
+          },
+          "evidence": 29.94,
+          "observed": 1963.8112,
+          "onset": {
+            "s": 150.0,
+            "time": "2026-01-01T00:02:30.000Z"
+          },
+          "resolution_s": 1.0,
+          "shift_sigma": 387.21,
+          "signal": "latency_p95_ms",
+          "source": "metrics",
+          "traffic_drop": false
+        },
+        {
+          "baseline": 40.3727,
+          "direction": "up",
+          "end": {
+            "s": 360.0,
+            "time": "2026-01-01T00:06:00.000Z"
+          },
+          "evidence": 29.94,
+          "observed": 1277.5258,
+          "onset": {
+            "s": 150.0,
+            "time": "2026-01-01T00:02:30.000Z"
+          },
+          "resolution_s": 1.0,
+          "shift_sigma": 503.42,
+          "signal": "latency_p50_ms",
+          "source": "metrics",
+          "traffic_drop": false
+        },
+        {
+          "baseline": 65.6877,
+          "direction": "up",
+          "end": {
+            "s": 360.0,
+            "time": "2026-01-01T00:06:00.000Z"
+          },
+          "evidence": 29.94,
+          "observed": 2028.2046,
+          "onset": {
+            "s": 150.0,
+            "time": "2026-01-01T00:02:30.000Z"
+          },
+          "resolution_s": 1.0,
+          "shift_sigma": 319.83,
+          "signal": "latency_p99_ms",
+          "source": "metrics",
+          "traffic_drop": false
+        },
+        {
+          "baseline": 0.3245,
+          "direction": "up",
+          "end": {
+            "s": 360.0,
+            "time": "2026-01-01T00:06:00.000Z"
+          },
+          "evidence": 29.94,
+          "observed": 1.0,
+          "onset": {
+            "s": 150.0,
+            "time": "2026-01-01T00:02:30.000Z"
+          },
+          "resolution_s": 1.0,
+          "shift_sigma": 7.25,
+          "signal": "utilization",
+          "source": "metrics",
+          "traffic_drop": false
+        },
+        {
+          "baseline": 0.0008,
+          "direction": "up",
+          "end": {
+            "s": 360.0,
+            "time": "2026-01-01T00:06:00.000Z"
+          },
+          "evidence": 29.92,
+          "observed": 0.5,
+          "onset": {
+            "s": 151.0,
+            "time": "2026-01-01T00:02:31.000Z"
+          },
+          "resolution_s": 1.0,
+          "shift_sigma": 103.4,
+          "signal": "error_rate",
+          "source": "metrics",
+          "traffic_drop": false
+        },
+        {
+          "baseline": 31.5,
+          "direction": "down",
+          "end": {
+            "s": 360.0,
+            "time": "2026-01-01T00:06:00.000Z"
+          },
+          "evidence": 19.93,
+          "observed": 10.0,
+          "onset": {
+            "s": 151.0,
+            "time": "2026-01-01T00:02:31.000Z"
+          },
+          "resolution_s": 1.0,
+          "shift_sigma": 2.64,
+          "signal": "throughput_rps",
+          "source": "metrics",
+          "traffic_drop": true
+        }
+      ],
+      "earliest_in_episode": true,
+      "episode": 0,
+      "failed_requests": {
+        "began_here": 0,
+        "in_episode": 315
+      },
+      "onset": {
+        "s": 150.0,
+        "time": "2026-01-01T00:02:30.000Z"
+      },
+      "other_suspects": 4,
+      "rank": 1,
+      "role": "root cause",
+      "score": 0.843,
+      "service": "payments-db",
+      "starved": [],
+      "traced": false,
+      "victim_of": [],
+      "victims": []
+    },
+    {
+      "anomalies": [
+        {
+          "baseline": 0.0044,
+          "direction": "up",
+          "end": {
+            "s": 360.0,
+            "time": "2026-01-01T00:06:00.000Z"
+          },
+          "evidence": 29.94,
+          "observed": 1.0,
+          "onset": {
+            "s": 150.0,
+            "time": "2026-01-01T00:02:30.000Z"
+          },
+          "resolution_s": 1.0,
+          "shift_sigma": 57.7,
+          "signal": "error_rate",
+          "source": "metrics",
+          "traffic_drop": false
+        },
+        {
+          "baseline": 105.4895,
+          "direction": "up",
+          "end": {
+            "s": 355.0,
+            "time": "2026-01-01T00:05:55.000Z"
+          },
+          "evidence": 19.37,
+          "observed": 815.0737,
+          "onset": {
+            "s": 159.0,
+            "time": "2026-01-01T00:02:39.000Z"
+          },
+          "resolution_s": 1.0,
+          "shift_sigma": 61.17,
+          "signal": "latency_p99_ms",
+          "source": "metrics",
+          "traffic_drop": false
+        },
+        {
+          "baseline": 100.6458,
+          "direction": "up",
+          "end": {
+            "s": 191.0,
+            "time": "2026-01-01T00:03:11.000Z"
+          },
+          "evidence": 17.72,
+          "observed": 814.7511,
+          "onset": {
+            "s": 163.0,
+            "time": "2026-01-01T00:02:43.000Z"
+          },
+          "resolution_s": 1.0,
+          "shift_sigma": 63.41,
+          "signal": "latency_p95_ms",
+          "source": "metrics",
+          "traffic_drop": false
+        },
+        {
+          "baseline": 0.2076,
+          "direction": "up",
+          "end": {
+            "s": 355.0,
+            "time": "2026-01-01T00:05:55.000Z"
+          },
+          "evidence": 11.87,
+          "observed": 0.3344,
+          "onset": {
+            "s": 309.0,
+            "time": "2026-01-01T00:05:09.000Z"
+          },
+          "resolution_s": 1.0,
+          "shift_sigma": 1.95,
+          "signal": "utilization",
+          "source": "metrics",
+          "traffic_drop": false
+        }
+      ],
+      "earliest_in_episode": true,
+      "episode": 0,
+      "failed_requests": {
+        "began_here": 0,
+        "in_episode": 315
+      },
+      "onset": {
+        "s": 150.0,
+        "time": "2026-01-01T00:02:30.000Z"
+      },
+      "other_suspects": 4,
+      "rank": 2,
+      "role": "suspect",
+      "score": 0.0428,
+      "service": "checkout",
+      "starved": [],
+      "traced": true,
+      "victim_of": [],
+      "victims": [
+        "frontend"
+      ]
+    },
+    {
+      "anomalies": [
+        {
+          "baseline": 0.0011,
+          "direction": "up",
+          "end": {
+            "s": 360.0,
+            "time": "2026-01-01T00:06:00.000Z"
+          },
+          "evidence": 29.94,
+          "observed": 1.0,
+          "onset": {
+            "s": 150.0,
+            "time": "2026-01-01T00:02:30.000Z"
+          },
+          "resolution_s": 1.0,
+          "shift_sigma": 121.93,
+          "signal": "error_rate",
+          "source": "metrics",
+          "traffic_drop": false
+        },
+        {
+          "baseline": 68.4115,
+          "direction": "up",
+          "end": {
+            "s": 360.0,
+            "time": "2026-01-01T00:06:00.000Z"
+          },
+          "evidence": 29.94,
+          "observed": 1458.5813,
+          "onset": {
+            "s": 150.0,
+            "time": "2026-01-01T00:02:30.000Z"
+          },
+          "resolution_s": 1.0,
+          "shift_sigma": 131.43,
+          "signal": "latency_p95_ms",
+          "source": "metrics",
+          "traffic_drop": false
+        },
+        {
+          "baseline": 73.6144,
+          "direction": "up",
+          "end": {
+            "s": 360.0,
+            "time": "2026-01-01T00:06:00.000Z"
+          },
+          "evidence": 29.94,
+          "observed": 1478.5237,
+          "onset": {
+            "s": 150.0,
+            "time": "2026-01-01T00:02:30.000Z"
+          },
+          "resolution_s": 1.0,
+          "shift_sigma": 99.61,
+          "signal": "latency_p99_ms",
+          "source": "metrics",
+          "traffic_drop": false
+        },
+        {
+          "baseline": 0.3826,
+          "direction": "up",
+          "end": {
+            "s": 360.0,
+            "time": "2026-01-01T00:06:00.000Z"
+          },
+          "evidence": 29.94,
+          "observed": 1.0,
+          "onset": {
+            "s": 150.0,
+            "time": "2026-01-01T00:02:30.000Z"
+          },
+          "resolution_s": 1.0,
+          "shift_sigma": 4.69,
+          "signal": "utilization",
+          "source": "metrics",
+          "traffic_drop": false
+        }
+      ],
+      "earliest_in_episode": true,
+      "episode": 0,
+      "failed_requests": {
+        "began_here": 234,
+        "in_episode": 315
+      },
+      "onset": {
+        "s": 150.0,
+        "time": "2026-01-01T00:02:30.000Z"
+      },
+      "other_suspects": 4,
+      "rank": 3,
+      "role": "suspect",
+      "score": 0.0421,
+      "service": "cart",
+      "starved": [],
+      "traced": true,
+      "victim_of": [],
+      "victims": [
+        "checkout",
+        "frontend"
+      ]
+    },
+    {
+      "anomalies": [
+        {
+          "baseline": 0.002,
+          "direction": "up",
+          "end": {
+            "s": 360.0,
+            "time": "2026-01-01T00:06:00.000Z"
+          },
+          "evidence": 29.94,
+          "observed": 1.0,
+          "onset": {
+            "s": 150.0,
+            "time": "2026-01-01T00:02:30.000Z"
+          },
+          "resolution_s": 1.0,
+          "shift_sigma": 91.57,
+          "signal": "error_rate",
+          "source": "metrics",
+          "traffic_drop": false
+        },
+        {
+          "baseline": 82.4804,
+          "direction": "up",
+          "end": {
+            "s": 360.0,
+            "time": "2026-01-01T00:06:00.000Z"
+          },
+          "evidence": 29.94,
+          "observed": 1485.5284,
+          "onset": {
+            "s": 150.0,
+            "time": "2026-01-01T00:02:30.000Z"
+          },
+          "resolution_s": 1.0,
+          "shift_sigma": 144.34,
+          "signal": "latency_p95_ms",
+          "source": "metrics",
+          "traffic_drop": false
+        },
+        {
+          "baseline": 86.9474,
+          "direction": "up",
+          "end": {
+            "s": 360.0,
+            "time": "2026-01-01T00:06:00.000Z"
+          },
+          "evidence": 29.94,
+          "observed": 1497.8891,
+          "onset": {
+            "s": 150.0,
+            "time": "2026-01-01T00:02:30.000Z"
+          },
+          "resolution_s": 1.0,
+          "shift_sigma": 121.83,
+          "signal": "latency_p99_ms",
+          "source": "metrics",
+          "traffic_drop": false
+        },
+        {
+          "baseline": 0.3303,
+          "direction": "up",
+          "end": {
+            "s": 360.0,
+            "time": "2026-01-01T00:06:00.000Z"
+          },
+          "evidence": 29.94,
+          "observed": 1.0,
+          "onset": {
+            "s": 150.0,
+            "time": "2026-01-01T00:02:30.000Z"
+          },
+          "resolution_s": 1.0,
+          "shift_sigma": 6.68,
+          "signal": "utilization",
+          "source": "metrics",
+          "traffic_drop": false
+        }
+      ],
+      "earliest_in_episode": true,
+      "episode": 0,
+      "failed_requests": {
+        "began_here": 79,
+        "in_episode": 315
+      },
+      "onset": {
+        "s": 150.0,
+        "time": "2026-01-01T00:02:30.000Z"
+      },
+      "other_suspects": 4,
+      "rank": 4,
+      "role": "suspect",
+      "score": 0.0421,
+      "service": "payments",
+      "starved": [],
+      "traced": true,
+      "victim_of": [],
+      "victims": [
+        "checkout",
+        "frontend"
+      ]
+    },
+    {
+      "anomalies": [
+        {
+          "baseline": 0.0058,
+          "direction": "up",
+          "end": {
+            "s": 360.0,
+            "time": "2026-01-01T00:06:00.000Z"
+          },
+          "evidence": 29.94,
+          "observed": 0.3,
+          "onset": {
+            "s": 150.0,
+            "time": "2026-01-01T00:02:30.000Z"
+          },
+          "resolution_s": 1.0,
+          "shift_sigma": 25.48,
+          "signal": "error_rate",
+          "source": "metrics",
+          "traffic_drop": false
+        },
+        {
+          "baseline": 111.3047,
+          "direction": "up",
+          "end": {
+            "s": 355.0,
+            "time": "2026-01-01T00:05:55.000Z"
+          },
+          "evidence": 19.06,
+          "observed": 822.3541,
+          "onset": {
+            "s": 159.0,
+            "time": "2026-01-01T00:02:39.000Z"
+          },
+          "resolution_s": 1.0,
+          "shift_sigma": 63.3,
+          "signal": "latency_p99_ms",
+          "source": "metrics",
+          "traffic_drop": false
+        },
+        {
+          "baseline": 0.2375,
+          "direction": "up",
+          "end": {
+            "s": 355.0,
+            "time": "2026-01-01T00:05:55.000Z"
+          },
+          "evidence": 11.16,
+          "observed": 0.3207,
+          "onset": {
+            "s": 309.0,
+            "time": "2026-01-01T00:05:09.000Z"
+          },
+          "resolution_s": 1.0,
+          "shift_sigma": 2.0,
+          "signal": "utilization",
+          "source": "metrics",
+          "traffic_drop": false
+        },
+        {
+          "baseline": 99.39,
+          "direction": "up",
+          "end": {
+            "s": 261.0,
+            "time": "2026-01-01T00:04:21.000Z"
+          },
+          "evidence": 10.76,
+          "observed": 820.8129,
+          "onset": {
+            "s": 253.0,
+            "time": "2026-01-01T00:04:13.000Z"
+          },
+          "resolution_s": 1.0,
+          "shift_sigma": 89.81,
+          "signal": "latency_p95_ms",
+          "source": "metrics",
+          "traffic_drop": false
+        }
+      ],
+      "earliest_in_episode": true,
+      "episode": 0,
+      "failed_requests": {
+        "began_here": 0,
+        "in_episode": 315
+      },
+      "onset": {
+        "s": 150.0,
+        "time": "2026-01-01T00:02:30.000Z"
+      },
+      "other_suspects": 4,
+      "rank": 5,
+      "role": "likely victim",
+      "score": 0.03,
+      "service": "frontend",
+      "starved": [],
+      "traced": true,
+      "victim_of": [
+        "checkout",
+        "cart",
+        "payments"
+      ],
+      "victims": []
+    }
+  ],
+  "detection": {
+    "baseline_end": {
+      "s": 120.0,
+      "time": "2026-01-01T00:02:00.000Z"
+    },
+    "config": {
+      "baseline_fraction": 0.333333,
+      "clip": 4.0,
+      "min_baseline_points": 10,
+      "threshold": 7.0,
+      "trace_signals": true
+    },
+    "signals_checked": 55,
+    "skipped": []
+  },
+  "episodes": [
+    {
+      "anomalies": 22,
+      "could_be_chance": false,
+      "end": {
+        "s": 360.0,
+        "time": "2026-01-01T00:06:00.000Z"
+      },
+      "index": 0,
+      "services": [
+        "cart",
+        "checkout",
+        "frontend",
+        "payments",
+        "payments-db"
+      ],
+      "share": 1.0,
+      "start": {
+        "s": 150.0,
+        "time": "2026-01-01T00:02:30.000Z"
+      },
+      "suspects": [
+        "payments-db",
+        "checkout",
+        "cart",
+        "payments",
+        "frontend"
+      ]
+    }
+  ],
+  "format": "tracehound.report",
+  "graph": {
+    "edges": [
+      [
+        "catalog",
+        "catalog-db",
+        1780
+      ],
+      [
+        "checkout",
+        "cart",
+        535
+      ],
+      [
+        "checkout",
+        "payments",
+        535
+      ],
+      [
+        "frontend",
+        "auth",
+        1782
+      ],
+      [
+        "frontend",
+        "catalog",
+        1782
+      ],
+      [
+        "frontend",
+        "checkout",
+        536
+      ]
+    ],
+    "untraced_edges": [
+      [
+        "auth",
+        "payments-db"
+      ],
+      [
+        "cart",
+        "payments-db"
+      ],
+      [
+        "catalog",
+        "payments-db"
+      ],
+      [
+        "catalog-db",
+        "payments-db"
+      ],
+      [
+        "checkout",
+        "payments-db"
+      ],
+      [
+        "frontend",
+        "payments-db"
+      ],
+      [
+        "payments",
+        "payments-db"
+      ]
+    ]
+  },
+  "incident": {
+    "end": {
+      "s": 360.0,
+      "time": "2026-01-01T00:06:00.000Z"
+    },
+    "metric_interval_s": 1.0,
+    "metric_series": 48,
+    "path": "incidents/messy",
+    "services": [
+      "auth",
+      "cart",
+      "catalog",
+      "catalog-db",
+      "checkout",
+      "frontend",
+      "payments",
+      "payments-db"
+    ],
+    "spans": 8732,
+    "start": {
+      "s": 0.0,
+      "time": "2026-01-01T00:00:00.000Z"
+    },
+    "untraced": [
+      "payments-db"
+    ]
+  },
+  "verdict": {
+    "reasons": [
+      "episode 1: 5 anomalous services over 210 s; strongest evidence 29.9"
+    ],
+    "status": "incident",
+    "summary": "payments-db is the most likely root cause (score 0.84)"
+  },
+  "version": 1
+}
