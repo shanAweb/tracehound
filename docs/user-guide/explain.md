@@ -80,3 +80,6 @@ exits with status 1 if the planted cause is not ranked first.
 - [How a root cause is ranked](../explanation/ranking.md): what the score and the roles mean.
 - [Explain report JSON](../reference/report-json.md): every field of `report.to_json()`.
 - [Settings](../reference/settings.md): what can be tuned, and the defaults.
+- How-to: [investigate an incident](../how-to/investigate-incident.md),
+  [use the report in scripts](../how-to/use-report-json.md),
+  [convert OpenTelemetry and Prometheus data](../how-to/convert-otel-prometheus.md).

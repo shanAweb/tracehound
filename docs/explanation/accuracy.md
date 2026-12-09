@@ -1,7 +1,10 @@
 # How quality is measured
 
 Every metric is computed on simulated incidents where the true cause is known. Numbers come from
-`tracehound.bench` into `results.json` and are never typed by hand.
+the benchmarks in `tracehound.bench`, which anyone can rerun
+([reproduce the benchmarks](../how-to/reproduce-benchmarks.md)). For now they are copied into
+these pages by hand; generating the pages from one `results.json` is planned
+([roadmap](../release-notes/roadmap.md)).
 
 | Mode | Metric | Target (v0) | Current |
 |---|---|---|---|

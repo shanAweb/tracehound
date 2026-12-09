@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from tracehound.regression import GuardResult
     from tracehound.report import Report
 
-__version__ = "0.1.0a2"
+__version__ = "0.1.0a3"
 
 __all__ = ["Incident", "IncidentFormatError", "__version__", "explain", "guard", "load"]
 

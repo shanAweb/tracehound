@@ -1,5 +1,8 @@
 # Getting started
 
+Install Tracehound, see it work, and run each mode once. New to it? The
+[10-minute tutorial](tutorial.md) walks through everything step by step.
+
 ## Install
 
 Tracehound needs Python **3.12 or newer**. Its only dependencies are `numpy`, `scipy` and
@@ -103,4 +106,16 @@ shop = System.example("shop")
 latency = Fault("latency", service="payments-db", at="+4m")
 run = shop.run(duration="10m", rps=50, seed=7, faults=[latency])
 run.save("incidents/payments_latency/")
+```
+
+## Next
+
+- [10 minutes to Tracehound](tutorial.md): a guided tour with the simulator.
+- [How-to guides](../how-to/index.md): your own data, CI, and investigating results.
+- [Troubleshooting and FAQ](../how-to/faq.md).
+
+```{toctree}
+:hidden:
+
+tutorial
 ```

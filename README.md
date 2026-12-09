@@ -11,7 +11,9 @@ regressions before they ship.** Pure Python, offline, no model download, no API 
 
 **[Documentation](https://shanaweb.github.io/tracehound/)** ·
 **[Getting started](https://shanaweb.github.io/tracehound/getting-started/index.html)** ·
+**[Tutorial](https://shanaweb.github.io/tracehound/getting-started/tutorial.html)** ·
 **[User guide](https://shanaweb.github.io/tracehound/user-guide/index.html)** ·
+**[How-to guides](https://shanaweb.github.io/tracehound/how-to/index.html)** ·
 **[API reference](https://shanaweb.github.io/tracehound/reference/api/index.html)** ·
 **[Release notes](https://shanaweb.github.io/tracehound/release-notes/index.html)**
 
@@ -113,9 +115,15 @@ experiments behind every choice.
 
 ## Documentation
 
-- [Getting started](https://shanaweb.github.io/tracehound/getting-started/index.html): install, run the demo, first incident
+- [Getting started](https://shanaweb.github.io/tracehound/getting-started/index.html): install, run the demo, first incident;
+  then [10 minutes to Tracehound](https://shanaweb.github.io/tracehound/getting-started/tutorial.html)
 - [User guide](https://shanaweb.github.io/tracehound/user-guide/index.html): [Explain an incident](https://shanaweb.github.io/tracehound/user-guide/explain.html) ·
   [Guard a release](https://shanaweb.github.io/tracehound/user-guide/guard.html) · [Simulator](https://shanaweb.github.io/tracehound/user-guide/simulator.html)
+- [How-to guides](https://shanaweb.github.io/tracehound/how-to/index.html):
+  [OpenTelemetry + Prometheus](https://shanaweb.github.io/tracehound/how-to/convert-otel-prometheus.html) ·
+  [Investigate an incident](https://shanaweb.github.io/tracehound/how-to/investigate-incident.html) ·
+  [Guard in GitHub Actions](https://shanaweb.github.io/tracehound/how-to/guard-github-actions.html) ·
+  [FAQ](https://shanaweb.github.io/tracehound/how-to/faq.html)
 - [Reference](https://shanaweb.github.io/tracehound/reference/index.html): [Python API](https://shanaweb.github.io/tracehound/reference/api/index.html) ·
   [Command line](https://shanaweb.github.io/tracehound/reference/cli.html) ·
   [Incident folder format](https://shanaweb.github.io/tracehound/reference/incident-format.html) ·

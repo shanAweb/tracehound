@@ -13,14 +13,21 @@ Tracehound is a **pre-release** (0.1.0 alpha). Explain and Guard work and are me
 [known limitations](explanation/limitations.md) and the [roadmap](release-notes/roadmap.md).
 :::
 
-::::{grid} 1 2 2 2
+::::{grid} 1 2 3 3
 :gutter: 3
 
 :::{grid-item-card} Getting started
 :link: getting-started/index
 :link-type: doc
 
-Install Tracehound, run the demo, and explain your first incident in a few minutes.
+Install Tracehound, run the demo, and try both modes in a few minutes.
+:::
+
+:::{grid-item-card} Tutorial
+:link: getting-started/tutorial
+:link-type: doc
+
+10 minutes to Tracehound: make an incident, explain it, check a release.
 :::
 
 :::{grid-item-card} User guide
@@ -28,6 +35,13 @@ Install Tracehound, run the demo, and explain your first incident in a few minut
 :link-type: doc
 
 How to explain an incident, guard a release, and generate incidents with the simulator.
+:::
+
+:::{grid-item-card} How-to guides
+:link: how-to/index
+:link-type: doc
+
+Convert OpenTelemetry and Prometheus data, run Guard in CI, investigate results.
 :::
 
 :::{grid-item-card} Reference
@@ -81,6 +95,7 @@ which anomalous service best explains all the others, with the evidence for ever
 
 getting-started/index
 user-guide/index
+how-to/index
 reference/index
 explanation/index
 release-notes/index

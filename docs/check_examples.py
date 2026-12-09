@@ -1,8 +1,9 @@
 """Run every Python example in the docs and check its printed output.
 
 Each page's ``python`` blocks run in order, in one namespace, inside a fresh folder that already
-holds the incidents the docs use (made with the simulator). A ``python`` block followed by an
-output block::
+holds the incidents the docs use (made with the simulator) and OpenTelemetry and Prometheus
+exports of one of them. Scripts next to a page can be imported by its examples. A ``python``
+block followed by an output block::
 
     ```{code-block} text
     :caption: Output
@@ -14,6 +15,7 @@ must print exactly that text. A line holding only ``...`` matches any number of 
 
     python docs/check_examples.py              every page
     python docs/check_examples.py user-guide   pages under docs/user-guide
+    python docs/check_examples.py how-to/tune-detection.md    one page
 """
 
 import contextlib
@@ -32,7 +34,7 @@ CAPTION = ":caption: Output"
 
 
 def blocks(page: Path) -> list[tuple[str, str, int]]:
-    """(kind, text, line) for each python block and each Output block, in page order."""
+    """(kind, text, line) for every fenced block in page order: python, output or other."""
     lines = page.read_text(encoding="utf-8").splitlines()
     found: list[tuple[str, str, int]] = []
     i = 0
@@ -51,6 +53,8 @@ def blocks(page: Path) -> list[tuple[str, str, int]]:
             if body and not body[0].strip():
                 body = body[1:]
             found.append(("output", "\n".join(body), i + 1))
+        else:
+            found.append(("other", "", i + 1))
         i = end + 1
     return found
 
@@ -72,12 +76,16 @@ def clean(text: str) -> list[str]:
 
 
 def make_fixtures(folder: Path) -> None:
-    """The folders the docs read: one incident, and a Guard candidate with 3 baseline runs."""
+    """The folders the docs read: one incident and its exports, and a Guard candidate with 3
+    baseline runs."""
+    from sample_exports import write_exports
+
     from tracehound.sim import Fault, System
 
     shop = System.example("shop")
     latency = [Fault("latency", service="payments-db", at="+4m")]
     shop.run("10m", rps=50, seed=7, faults=latency).save(folder / "incidents/payments_latency")
+    write_exports(folder / "incidents/payments_latency", folder / "exports")
     for seed in (1, 2, 3):
         shop.run("10m", rps=50, seed=seed).save(folder / f"runs/main/run{seed}")
     slower = [Fault("regression", "payments-db")]
@@ -92,14 +100,19 @@ def check_page(page: Path, fixtures: Path) -> list[str]:
     name = page.relative_to(DOCS)
     errors: list[str] = []
     namespace: dict[str, object] = {"__name__": "__main__"}
+    sys.path.insert(0, str(page.parent))
     with tempfile.TemporaryDirectory() as tmp, contextlib.chdir(tmp):
         shutil.copytree(fixtures, tmp, dirs_exist_ok=True)
-        printed = ""
+        printed, previous = "", ""
         for kind, text, line in found:
+            follows, previous = previous, kind
+            if kind == "other":
+                continue
             if kind == "output":
-                expected, actual = clean(text), clean(printed)
-                if not matches(expected, actual):
-                    shown = "\n".join(f"    {a}" for a in actual)
+                if follows != "python":
+                    errors.append(f"{name}:{line}: an Output block must follow a python block")
+                elif not matches(clean(text), clean(printed)):
+                    shown = "\n".join(f"    {a}" for a in clean(printed))
                     errors.append(f"{name}:{line}: output differs. Printed:\n{shown}")
                 printed = ""
                 continue
@@ -111,12 +124,14 @@ def check_page(page: Path, fixtures: Path) -> list[str]:
                 errors.append(f"{name}:{line}: {type(error).__name__}: {error}")
                 break
             printed = buffer.getvalue()
+    sys.path.remove(str(page.parent))
     return errors
 
 
 def main(argv: list[str]) -> int:
     where = DOCS / argv[0] if argv else DOCS
-    pages = sorted(p for p in where.rglob("*.md") if "_build" not in p.parts)
+    found = [where] if where.is_file() else where.rglob("*.md")
+    pages = sorted(p for p in found if "_build" not in p.parts)
     began = time.monotonic()
     with tempfile.TemporaryDirectory() as tmp:
         fixtures = Path(tmp)

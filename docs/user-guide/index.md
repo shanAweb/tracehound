@@ -10,7 +10,9 @@ output.
 | [The built-in simulator](simulator.md) | Generate incidents with a known cause, plant faults, add realism effects |
 | [The pipeline step by step](pipeline-in-python.md) | Run each stage on its own: load, detect, build the call graph, rank |
 
-New here? Start with [Getting started](../getting-started/index.md).
+New here? Start with [Getting started](../getting-started/index.md) and the
+[10-minute tutorial](../getting-started/tutorial.md). For task-oriented steps (your own data,
+CI, investigating results), see the [how-to guides](../how-to/index.md).
 
 ```{toctree}
 :hidden:

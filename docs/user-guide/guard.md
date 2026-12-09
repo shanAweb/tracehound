@@ -73,3 +73,6 @@ tracehound guard runs/pr_241/ runs/main/ --json guard.json
 - [How Guard decides](../explanation/guard-statistics.md): the statistics, and how well it works.
 - [Guard result JSON](../reference/guard-json.md): every field of `result.to_json()`.
 - [Command line](../reference/cli.md): `tracehound guard` and its exit codes.
+- How-to: [run Guard in GitHub Actions](../how-to/guard-github-actions.md),
+  [record good baseline runs](../how-to/baseline-runs.md),
+  [investigate a Guard failure](../how-to/investigate-guard-failure.md).

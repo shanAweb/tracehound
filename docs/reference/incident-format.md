@@ -90,4 +90,6 @@ A healthy run has `"faults": []`.
 
 Rows and spans may appear in any order. `load()` sorts them, so the result does not depend on it.
 
-*Planned:* an adapter for OpenTelemetry OTLP-JSON exports, so real collector output can be used directly.
+**From OpenTelemetry and Prometheus:** a complete conversion script is in
+[convert OpenTelemetry traces and Prometheus metrics](../how-to/convert-otel-prometheus.md). A
+built-in adapter is planned.

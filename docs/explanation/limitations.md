@@ -41,5 +41,8 @@ such. Each links to the full analysis.
   engine, and chose every method on this simulator's dev runs. The numbers show robustness to
   these effects; real incident data remains the harder test ([how quality is
   measured](accuracy.md)).
-- **Input must be in the incident folder format.** There is no importer for OpenTelemetry or
-  Prometheus exports yet ([the format](../reference/incident-format.md)).
+- **Input must be in the incident folder format.** There is no built-in importer yet; a
+  conversion script for OpenTelemetry traces and Prometheus metrics is in the
+  [how-to guides](../how-to/convert-otel-prometheus.md).
+- **Traces are needed for the ranking.** Without spans there is no call graph, and a victim can
+  be ranked above the cause ([check a folder](../how-to/check-a-folder.md#things-that-load-but-limit-the-analysis)).

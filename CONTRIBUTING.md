@@ -69,17 +69,21 @@ stored anywhere).
 ## Documentation
 
 The docs are Markdown pages in `docs/`, built by Sphinx (MyST, pydata-sphinx-theme); the API
-reference comes from the docstrings. Build them locally:
-
-`-W` makes any warning fail the build, as it does in CI:
+reference comes from the docstrings. Every `python` example in them runs in CI: an example
+followed by a text block captioned `Output` must print exactly that text (a line of `...`
+matches any lines). Check the examples (about a minute), then build with `-W`, which makes any
+warning fail the build, as in CI:
 
 ```bash
 pip install -e . --group docs
+python docs/check_examples.py
 sphinx-build -W -b html docs docs/_build/html
 ```
 
-`.github/workflows/docs.yml` builds them on every push and pull request, and publishes them to
-GitHub Pages from `main`.
+`python docs/check_examples.py how-to` checks one folder of pages, and a page path checks one
+page. `.github/workflows/docs.yml` runs both steps on every push and pull request, and publishes
+the docs to GitHub Pages from `main`. Ruff also formats the Python examples inside the Markdown
+pages, so run `ruff format .` after editing them.
 
 ## Project layout
 
