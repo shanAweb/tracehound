@@ -13,6 +13,7 @@ from tracehound import cli, explain
 from tracehound.cli import main
 from tracehound.ingest import Incident
 from tracehound.report import Report
+from tracehound.sim import Fault, System
 
 
 def test_explain_prints_the_top_causes_and_writes_the_full_json(
@@ -61,3 +62,23 @@ def test_the_demo_fails_when_the_planted_cause_is_not_ranked_first(
     monkeypatch.setattr(cli, "explain", blind)
     assert main(["demo"]) == 1
     assert capsys.readouterr().out.rstrip().endswith("Tracehound: not found.")
+
+
+def test_guard_exits_1_on_a_regression_0_without_and_2_without_enough_baseline_runs(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    shop = System.example("shop")
+    for seed in (1, 2, 3):
+        shop.run(duration="2m", rps=30, seed=seed).save(tmp_path / "main" / str(seed))
+    shop.run(duration="2m", rps=30, seed=4).save(tmp_path / "same")
+    bad = [Fault("regression", "payments-db")]
+    shop.run(duration="2m", rps=30, seed=5, faults=bad).save(tmp_path / "slower")
+    main_runs = [str(p) for p in sorted((tmp_path / "main").iterdir())]
+    assert main(["guard", str(tmp_path / "same"), str(tmp_path / "main")]) == 0
+    assert capsys.readouterr().out.startswith("GUARD     PASSED")
+    out = tmp_path / "guard.json"
+    assert main(["guard", str(tmp_path / "slower"), *main_runs, "--json", str(out)]) == 1
+    assert "MOST LIKELY CAUSE  payments-db" in capsys.readouterr().out
+    assert json.loads(out.read_text())["ok"] is False
+    assert main(["guard", str(tmp_path / "same"), main_runs[0]]) == 2
+    assert "at least 3 baseline runs" in capsys.readouterr().err

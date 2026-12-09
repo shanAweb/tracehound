@@ -2,6 +2,7 @@
 
     tracehound demo                         simulate an incident, explain it, check the answer
     tracehound explain FOLDER [--top N] [--json FILE]
+    tracehound guard CANDIDATE BASELINE...  exit 1 if the candidate is worse than the baseline
 
 ``python -m tracehound`` is the same command.
 """
@@ -14,7 +15,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import get_args
 
-from tracehound import __version__, explain, load
+from tracehound import __version__, explain, guard, load
 from tracehound.sim.faults import FaultKind
 
 
@@ -28,6 +29,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     run.add_argument("folder", type=Path)
     run.add_argument("--top", type=int, default=3, help="causes to show (default 3)")
     run.add_argument("--json", type=Path, metavar="FILE", help="also write the full report")
+    check = commands.add_parser("guard", help="compare a load-test run with baseline runs")
+    check.add_argument("candidate", type=Path)
+    check.add_argument("baseline", type=Path, nargs="+", help="a folder of runs, or the runs")
+    check.add_argument("--json", type=Path, metavar="FILE", help="also write the full result")
     demo = commands.add_parser("demo", help="simulate an incident and explain it")
     demo.add_argument("--kind", choices=get_args(FaultKind), default="latency")
     demo.add_argument("--service", default="payments-db", help="where to plant the fault")
@@ -41,7 +46,23 @@ def main(argv: Sequence[str] | None = None) -> int:
             report.to_json(args.json)
             print(f"\nfull report: {args.json}")
         return 0
+    if args.command == "guard":
+        return _guard(args.candidate, args.baseline, args.json)
     return _demo(args.kind, args.service, args.seed, args.save)
+
+
+def _guard(candidate: Path, baseline: list[Path], json: Path | None) -> int:
+    runs = baseline[0] if len(baseline) == 1 else baseline
+    try:
+        result = guard(candidate, runs)
+    except ValueError as problem:  # too few baseline runs
+        print(f"tracehound guard: {problem}", file=sys.stderr)
+        return 2
+    print(result.to_text(), end="")
+    if json:
+        result.to_json(json)
+        print(f"\nfull result: {json}")
+    return 0 if result.ok else 1
 
 
 def _demo(kind: str, service: str, seed: int, save: Path | None) -> int:
