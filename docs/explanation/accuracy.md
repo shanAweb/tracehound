@@ -8,11 +8,11 @@ these pages by hand; generating the pages from one `results.json` is planned
 
 | Mode | Metric | Target (v0) | Current |
 |---|---|---|---|
-| Explain | Top-1 accuracy (true cause ranked #1) | >= 0.75 | 0.969 [0.93, 0.99]: passed * |
-| Explain | Top-3 accuracy | >= 0.90 | 0.975 [0.94, 0.99]: passed * |
-| Explain | Mean reciprocal rank | >= 0.80 | 0.971: passed * |
-| Guard | Regression recall | >= 0.90 | 1.000 [0.98, 1.00]: passed (test); every knob 0.975 [0.94, 0.99] (dev only) ** |
-| Guard | False-positive rate on clean runs | <= 0.05 | 0.000 [0, 0.019]: passed (test); every knob 0.010 [0.003, 0.036] (dev only) ** |
+| Explain | Top-1 accuracy (true cause ranked #1) | >= 0.75 | 0.975 [0.94, 0.99]: passed * |
+| Explain | Top-3 accuracy | >= 0.90 | 0.981 [0.95, 0.99]: passed * |
+| Explain | Mean reciprocal rank | >= 0.80 | 0.977: passed * |
+| Guard | Regression recall | >= 0.90 | 0.990 [0.96, 1.00] with every knob on, 1.000 clean: passed ** |
+| Guard | False-positive rate on clean runs | <= 0.05 | 0.000 [0, 0.019] with every knob on and clean: passed ** |
 | Engine | Time to localize one incident | report only | 42 ms per 10,000 spans (68 ms per incident) |
 
 \* Held-out seeds, 160 incidents, 1 s metrics, with **every realism knob on**: clock skew,
@@ -25,9 +25,9 @@ estimates over the targets, intervals not.
 
 \*\* Guard: 200 comparisons of a clean and of a regressed candidate with 3 baseline runs
 ([details](guard-statistics.md#how-well-it-works)). Held-out test seeds on the plain simulator and for each realism
-knob alone; the every-knob test run was stopped partway and is pending, so those figures are
-from dev seeds. Under clock skew alone recall is 0.91 [0.86, 0.94]: below the target by its
-interval, so **not passed** there.
+knob alone, and with every knob on. Both targets are passed in every setting. In 0.1.0a3, recall
+under clock skew alone was 0.91 [0.86, 0.94], not passed; aligning each call with its sibling
+calls brought it to 1.000 [0.98, 1.00] ([clock skew](traces.md#clock-skew)).
 
 The protocol keeps these numbers honest:
 

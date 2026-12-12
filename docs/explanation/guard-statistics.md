@@ -39,14 +39,12 @@ comparisons let 0 to 2 false positives still show a rate under 0.05 with confide
 | queueing (test) | 0 / 200 | 200 / 200 | 200 |
 | unrelated glitches (test) | 0 / 200 | 200 / 200 | 200 |
 | one untraced service (test) | 0 / 200 | 193 / 200 [0.93, 0.98] | 193 |
-| clock skew, sd 10 ms (test) | 3 / 200 [0.005, 0.043] | **182 / 200 [0.86, 0.94]** | 182 |
-| **every knob (dev seeds only)** | 2 / 200 [0.003, 0.036] | 195 / 200 [0.94, 0.99] | 195 |
-| every knob, 15 s metrics (dev only) | 3 / 200 [0.005, 0.043] | 197 / 200 [0.96, 0.995] | 197 |
-| every knob, 5 baseline runs (dev only) | 0 / 200 | 196 / 200 [0.95, 0.99] | 196 |
+| clock skew, sd 10 ms (test) | 0 / 200 | 200 / 200 [0.981, 1.00] | 200 |
+| **every knob (test)** | **0 / 200** [0, 0.019] | **198 / 200** [0.964, 0.997] | 198 |
+| every knob, 15 s metrics (test) | 0 / 200 | 198 / 200 [0.964, 0.997] | 197 |
+| every knob, 5 baseline runs (test) | 1 / 200 [0.001, 0.028] | 197 / 200 [0.957, 0.995] | 197 |
 
-The every-knob rows come from dev seeds: their test-seed run was stopped partway to free the
-laptop it ran on, and will be reported when it has run. Every other row is from held-out test
-seeds, run once on the final code.
+Every row is from held-out test seeds, run once on the final code.
 
 What the numbers say:
 - **Clean, parallel, queueing and glitches: no false positive and no miss.** Medians ignore
@@ -55,15 +53,15 @@ What the numbers say:
   time, which dilutes a +30% regression of the caller's own work to +7% to +10%; an untraced
   service's own regression shows only in its latency (+3% to +10% for a service that calls
   others), which can fall under the 5% minimum.
-- **Clock skew is the weak spot: recall 0.91, under the 0.90 bar by its interval.** Each run
-  has its own clock offsets, and for a service that calls several others one after another
-  (checkout calls cart, then payments) the alignment leaves an overlap that changes from run to
-  run: checkout's self time varies by about 33% between runs, so a +30% regression there is
-  lost in it (0 of 18 caught), and 3 of the 200 clean runs failed on checkout or frontend self
-  time. With calls made in parallel the effect is much smaller, which is why every knob together
-  does better. The fix is to estimate each callee's clock offset relative to its *sibling* calls
-  (their gap is constant), not only to its caller; it changes the span tree, so Explain and Guard
-  will both be re-measured with it.
+- **Clock skew: no false positive and no miss, since calls are aligned with their sibling
+  calls.** Each run has its own clock offsets. In 0.1.0a3, a service that calls several others
+  one after another (checkout calls cart, then payments) kept an overlap between its calls that
+  changed from run to run: its self time varied by about 33% between runs, recall was 0.91
+  [0.86, 0.94] (checkout 0 of 18) and 3 of 200 clean runs failed. Placing each call against its
+  sibling calls gives back its exact self time ([clock skew](traces.md#clock-skew)).
+- **Every knob together: 2 misses, both in cart, and no false positive.** Five baseline runs did
+  no better than three: 1 false positive (checkout's self time) and 197 caught, within noise of
+  0 and 198.
 
 **Chosen on dev seeds**, on 80 separate exploration groups per setting:
 
@@ -73,4 +71,4 @@ What the numbers say:
 | Minimum change for latency and self time: 10% (Detect's) | every knob: 64 of 80 caught; untraced 67; skew 61 | 5%: 79, 77, 71; one more false positive (every knob at 15 s: 0 -> 1 of 80), none elsewhere |
 | One moderation prior for all latency-like signals, instead of one per signal | no better | one per signal |
 | Error rate pooled over the whole run, instead of the median of 1-minute windows | unrelated 2-10 s error bursts failed clean runs | median of windows |
-| Repairing overlaps between sibling calls span by span (for clock skew) | skew: false positives 3 -> 12, caught 61 -> 67 | dropped; see the fix above |
+| Repairing overlaps between sibling calls span by span (for clock skew) | skew: false positives 3 -> 12, caught 61 -> 67 | dropped for constraints per pair of services, over all spans ([clock skew](traces.md#clock-skew)) |

@@ -320,7 +320,7 @@
       "earliest_in_episode": true,
       "episode": 0,
       "failed_requests": {
-        "began_here": 234,
+        "began_here": 238,
         "in_episode": 315
       },
       "onset": {
@@ -422,7 +422,7 @@
       "earliest_in_episode": true,
       "episode": 0,
       "failed_requests": {
-        "began_here": 79,
+        "began_here": 75,
         "in_episode": 315
       },
       "onset": {
