@@ -1,7 +1,8 @@
 # Settings
 
 Every default below was chosen by measurement, on simulated incidents not used to report results
-([how quality is measured](../explanation/accuracy.md)). Most users never change them.
+([how quality is measured](../explanation/accuracy.md)), unless marked *not tuned*. Most users
+never change them.
 
 ## Detection
 
@@ -35,6 +36,14 @@ matter, whatever its evidence.
 
 How these were chosen: [How Detect finds an anomaly](../explanation/detection.md).
 
+## Traces
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `MIN_CALLS` (`tracehound.graph.siblings`) | `10` | parent spans that made both calls before the relation between two sibling calls is used to align their clocks. *Not tuned:* simulated calls follow each other with no gap at all, so the relation is exact from the first call; on real traces, 10 keeps a relation seen only a few times from counting |
+
+How clocks are aligned: [clock skew](../explanation/traces.md#clock-skew).
+
 ## Ranking
 
 | Setting | Default | Meaning |
@@ -58,7 +67,7 @@ The rule and its measured results: [Is it an incident at all?](../explanation/ve
 | Setting | Default | Meaning |
 |---|---|---|
 | `alpha` (`th.guard(..., alpha=...)`) | `0.05` | the chance that a run no worse than its baseline fails any check |
-| `MIN_BASELINE_RUNS` | `3` | fewer baseline runs is an error; 5 gives more power |
+| `MIN_BASELINE_RUNS` | `3` | fewer baseline runs is an error; 5 did no better than 3 on the benchmark ([baseline runs](../how-to/baseline-runs.md)) |
 | `MIN_CHANGE` (`tracehound.regression`) | latency, self time `+5%`; error rate `+1` point; utilization `+5` points; throughput `-20%` | the smallest change that fails a build |
 | error-rate window | 60 s | error rates are pooled per minute before taking the median |
 

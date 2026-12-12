@@ -111,6 +111,7 @@ were tried.
 |---|---|---|
 | Move children onto the parent's clock by the smallest offset that fits | skew 153 -> 160; every knob 144 -> 149. At 30 ms skew 142 -> 155, at 100 ms 140 -> 154 | kept |
 | ... by the centre of the offsets that fit, instead | skew 158 (smallest: 160): centring one callee can push it into the next | dropped |
+| ... and place sibling calls against each other: calls made in turn must not overlap, calls made together start together | at 30 ms skew 155 -> 160, at 100 ms 154 -> 160; skew (160) and every knob (149) unchanged | kept |
 | A callee explains only the time it was anomalous too | queueing 148 -> 154, unrelated 153 -> 160, every knob 131 -> 149 | kept |
 | ... with each callee's periods widened by 5 s | queueing 151 against 153 without widening, every knob 126 against 127 | dropped |
 | The uncovered share stops the walker (blamed), instead of letting it stay and retry | every knob 148 -> 149, queueing 153 -> 154 | kept: with "stay", a callee covering 22% of its caller's anomaly took 0.53 of the blame against the caller's 0.35 |

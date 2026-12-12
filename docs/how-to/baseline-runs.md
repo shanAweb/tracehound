@@ -9,11 +9,14 @@ so the candidate is measured under the same conditions.
 
 | Baseline runs | False positives (200 clean candidates) | Regressions caught (of 200) |
 |---|---|---|
-| 3 | 2 [0.003, 0.036] | 195 [0.94, 0.99] |
-| 5 | 0 [0, 0.019] | 196 [0.95, 0.99] |
+| 3 | 0 [0, 0.019] | 198 [0.96, 1.00] |
+| 5 | 1 [0.001, 0.028] | 197 [0.96, 0.99] |
 
-Measured with every realism effect on, on dev seeds. Three is the minimum (fewer and
-`tracehound guard` exits with status 2). Five is better when the time is available.
+Measured with every realism effect on, on held-out test seeds. One run either way is noise at
+200 groups, so on this benchmark five runs did no better than three. Before calls were aligned
+with their sibling calls, five had looked better on dev seeds (0 false positives against 2).
+Three is the minimum (fewer and `tracehound guard` exits with status 2). More runs give the test
+more degrees of freedom, which may help a system whose runs vary more than the simulator's.
 
 ## Keep everything but the code the same
 

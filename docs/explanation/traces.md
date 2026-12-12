@@ -50,10 +50,33 @@ of 0 fits every call, nothing moves. Otherwise children are compared with their 
 moving them by the smallest offset that fits (`SpanTree.clock_shift_ns`); if no single offset
 fits, the pair is left as recorded.
 
-On dev runs with clocks 10 or 30 ms apart, this gives back the exact self time of every span of
-cart, catalog and payments, which each call one other service. A service that calls several
-others in turn keeps part of the error, because each callee's offset is estimated on its own:
-checkout's median self-time error fell from 11.6 ms to 2.4 ms at 10 ms, not to 0.
+That is enough for a caller with one kind of callee: anywhere inside its parent, one child covers
+the same time. A caller of several services also needs its calls placed right against each
+other, or they overlap on its clock and pad its self time. Skew moves every span of a callee by
+the same amount, so it cancels out of any relation between two sibling calls that is steady from
+call to call: for calls made one after another, the gap from one call's end to the next call's
+start; for calls made at the same time, the difference between their starts. If one of these is
+clearly the steadiest (it varies at most half as much as the next, over at least 10 parent
+spans), it constrains the two offsets: calls made in turn must not overlap, and calls made
+together start together. Offsets that break a constraint are moved as little as possible. Calls
+made in a varying order give no constraint, and each callee keeps the offset fitted to it alone.
+
+Measured on 10 dev seeds against the same runs without skew: spans whose self time is off by more
+than 0.01 ms, out of about 165,000 per setting.
+
+| Clocks apart (sd) | Calls in turn: callees fitted alone → with siblings | Calls in parallel: alone → with siblings |
+|---|---|---|
+| 10 ms | 32,599 → 2 | 10,669 → 74 |
+| 30 ms | 35,559 → 3 | 7,564 → 74 |
+| 100 ms | 35,556 → 10 | 7,574 → 84 |
+
+checkout calls cart, then payments: its median self-time error at 30 ms fell from 24.4 ms to 0.
+The spans still off are calls at the very end of the recording, which fall outside it in one run
+only, and callers that failed early: a failed caller sets no bound, so its calls can still be
+placed a little off together. Where failures began is right too. In one incident with skew,
+parallel calls, queueing and an untraced cause, 238 and 75 of 315 failed requests began at the
+two top suspects without skew. With callees fitted alone, skew moved 4 of them (234 and 79);
+with siblings, none.
 
 ### Untraced services
 

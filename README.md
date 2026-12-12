@@ -95,14 +95,14 @@ queueing and unrelated glitches all at once.
 
 | | Target | Result |
 |---|---|---|
-| Explain: true cause ranked first | >= 0.75 | **0.969** [0.929, 0.987], every realism effect on |
-| Explain: true cause in the top 3 | >= 0.90 | **0.975** [0.937, 0.990] |
-| Guard: regressions caught | >= 0.90 | **1.000** [0.981, 1.00] clean; 0.975 [0.94, 0.99] every effect on (dev runs only) |
-| Guard: clean runs failed | <= 0.05 | **0.000** [0, 0.019] clean; 0.010 [0.003, 0.036] every effect on (dev runs only) |
+| Explain: true cause ranked first | >= 0.75 | **0.975** [0.937, 0.990], every realism effect on |
+| Explain: true cause in the top 3 | >= 0.90 | **0.981** [0.946, 0.994] |
+| Guard: regressions caught | >= 0.90 | **0.990** [0.964, 0.997], every realism effect on; 1.000 clean |
+| Guard: clean runs failed | <= 0.05 | **0.000** [0, 0.019], every realism effect on, and clean |
 
-Known limits, such as Guard under clock skew alone (recall 0.91 [0.86, 0.94]), are listed under
-[known limitations](https://shanaweb.github.io/tracehound/explanation/limitations.html). Once loaded, an
-incident of about 16,000 spans takes about 70 ms to analyse.
+Known limits, such as small regressions hidden by queueing or by an untraced service, are listed
+under [known limitations](https://shanaweb.github.io/tracehound/explanation/limitations.html). Once
+loaded, an incident of about 16,000 spans takes about 70 ms to analyse.
 
 ## How it works
 

@@ -1,6 +1,7 @@
 """``clock_shifts``: each callee service's clock offset from its caller's, from the spans alone."""
 
 import numpy as np
+import pytest
 
 from tests.graph.spans import Row, make_spans
 from tracehound.graph import Failure, clock_shifts, link_parents, span_tree
@@ -57,12 +58,14 @@ def test_each_callee_service_gets_its_own_offset() -> None:
     assert (found["ac"], found["bc"], found["ap"], found["bp"]) == (30, -10, 0, 0)
 
 
-def test_skewed_clocks_give_back_the_self_time_of_a_service_with_one_kind_of_callee() -> None:
+@pytest.mark.parametrize("parallel", [False, True])
+def test_skewed_clocks_give_back_the_self_time_of_every_span(parallel: bool) -> None:
     shop = System.example("shop")
-    plain = shop.run(duration="40s", rps=20, seed=3)
-    skewed = shop.run(duration="40s", rps=20, seed=3, realism=Realism(clock_skew_ms=20))
+    plain = shop.run(duration="40s", rps=20, seed=3, realism=Realism(parallel_calls=parallel))
+    skew = Realism(clock_skew_ms=20, parallel_calls=parallel)
+    skewed = shop.run(duration="40s", rps=20, seed=3, realism=skew)
 
-    def by_span(run: SimRun) -> tuple[dict[str, float], dict[str, int]]:
+    def by_span(run: SimRun) -> tuple[dict[str, int], dict[str, int]]:
         spans = make_spans([(s.trace_id, s.span_id, s.parent_span_id or "", s.service,
                              s.start_ns, s.end_ns, s.error) for s in run.spans])  # fmt: skip
         tree = span_tree(spans)
@@ -72,10 +75,19 @@ def test_skewed_clocks_give_back_the_self_time_of_a_service_with_one_kind_of_cal
 
     truth, _ = by_span(plain)
     found, moved = by_span(skewed)
-    services = {s.span_id: s.service for s in skewed.spans}
-    for service in ("cart", "payments", "catalog"):  # each calls one other service
-        ids = [i for i in truth.keys() & found.keys() if services[i] == service]
-        assert len(ids) >= 20 and all(found[i] == truth[i] for i in ids)
+    # A caller that failed sets no bound, and near the end of the recording a call can fall
+    # outside it in one run only: compare spans that succeeded, up to a second before the end.
+    kids = {s.span_id: 0 for s in plain.spans}
+    for s in plain.spans:
+        if s.parent_span_id in kids:
+            kids[s.parent_span_id] += 1
+    end = skewed.meta["end_ns"]
+    assert isinstance(end, int)
+    compared = [s for s in skewed.spans if s.span_id in truth and not s.error]
+    compared = [s for s in compared if s.end_ns < end - 10**9]
+    services = {s.service for s in compared if kids[s.span_id] >= 2}
+    assert {"frontend", "checkout"} <= services  # callers of several services are compared
+    assert all(found[s.span_id] == truth[s.span_id] for s in compared)
     assert any(moved.values())  # the clocks really were apart
 
 

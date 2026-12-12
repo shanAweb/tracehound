@@ -2,6 +2,22 @@
 
 What changed in each release. What comes next is on the [roadmap](roadmap.md).
 
+## Unreleased
+
+- **Clock skew: calls are now aligned with their sibling calls.** A service that calls several
+  others gets its exact self time back: calls made one after another no longer overlap on its
+  clock, and calls made together start together. On dev runs with clocks 10 to 100 ms apart,
+  spans with self time off by more than 0.01 ms fell from 32,600-35,600 to 2-10 of about 165,000
+  (calls in turn), and from 7,600-10,700 to 74-84 (parallel calls).
+- **Guard under clock skew** (held-out test seeds): false positives 3 -> 0 of 200, regressions
+  caught 182 -> 200 of 200. checkout's regressions, which skew hid, are caught: 18 of 18 (was 0).
+- **Every realism effect on, test seeds:** Guard's first test-seed run catches 198 of 200
+  regressions with 0 of 200 false positives. Explain ranks the cause first in 156 of 160 (was
+  155) and in the top 3 in 157 (was 156).
+- **Where failures began** is now counted the same with clock skew as without it (one test
+  incident: 238 of 315 failed requests began at the cause, as without skew; before, 234).
+- New setting: `MIN_CALLS` in `tracehound.graph.siblings` (see [settings](../reference/settings.md)).
+
 ## 0.1.0a3 (pre-release)
 
 - **Tutorial:** *10 minutes to Tracehound*, a guided tour with the simulator.

@@ -115,5 +115,5 @@ compared with it.
   tests.
 - **Shorter runs** save time but give each median fewer points. All of Guard's accuracy numbers
   come from 10-minute runs; shorter ones were not measured.
-- **Five baseline runs** instead of three cost two more load tests and removed the remaining
-  false positives on the benchmark ([baseline runs](baseline-runs.md)).
+- **Three baseline runs** are enough on the benchmark: five cost two more load tests and did no
+  better there ([baseline runs](baseline-runs.md)).
